@@ -91,7 +91,7 @@ function row(x={},index=0,locked=false){
  '<div class="hand-picker-filters"><select class="select" data-picker-kind aria-label="筛选物料类别">'+kinds+'</select><select class="select" data-picker-group aria-label="筛选具体品类">'+groups+'</select></div>'+
  '<div data-picker-results>'+renderList(term,"","",LIMIT,id)+'</div></div>'+
  '<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'展开 / 收起搜索结果')+'</button>';
- return start+panel+bottom.replace('</div></div>','</div>'+panel.slice(0,0)+'</div>').replace('</div></div>', '</div></div>');
+ return start+panel+bottom;
 }
 function renderList(query,kind,group,limit,selected){
  const list=candidates(query,kind,group);
