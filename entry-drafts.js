@@ -92,7 +92,7 @@ function begin(info){
  // Wait for the parent form to finish assigning existing photos and building dynamic sections.
 }
 function changed(){
- if(!active||!el("#editor"))return;
+ if(!active||active.restoring||!el("#editor"))return;
  active.changed=true;active.revision=(active.revision||0)+1;
  clearTimeout(debounce);
  debounce=setTimeout(()=>{saveNow().catch(e=>notifyError(e))},600);
@@ -197,7 +197,7 @@ function resume(rec){
  if(!rec||typeof rec.formHtml!=="string"||!rec.onSave)return;
  // Saved HTML originated from this application's own form fields, not from a remote page.
  openModal(rec.title,rec.formHtml,rec.onSave,rec.saveLabel);
- if(active){active.id=rec.id;active.saved=true;active.changed=false;active.revision=0;}
+ if(active){active.id=rec.id;active.saved=true;active.changed=false;active.revision=0;active.restoring=true;}
  ui.images={...(rec.images||{})};
  if(typeof updatePreview==="function")Object.keys(ui.images).forEach(key=>updatePreview(key));
  window.HandMaterialPicker?.refreshAll?.();
@@ -210,6 +210,7 @@ function resume(rec){
   if(typeof setMaterialFormBalance==="function")setMaterialFormBalance();
  }
  if(typeof refreshMarketEstimates==="function")refreshMarketEstimates();
+ if(active){active.restoring=false;active.changed=false;}
  el(".modal-body")?.scrollTo(0,0);
 }
 function afterRender(){updateCount()}
