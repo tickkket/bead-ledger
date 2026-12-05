@@ -90,7 +90,7 @@ function row(x={},index=0,locked=false){
  '<button type="button" class="btn small" data-picker-clear>清空</button></div>'+
  '<div class="hand-picker-filters"><select class="select" data-picker-kind aria-label="筛选物料类别">'+kinds+'</select><select class="select" data-picker-group aria-label="筛选具体品类">'+groups+'</select></div>'+
  '<div data-picker-results>'+renderList(term,"","",LIMIT,id)+'</div></div>'+
- '<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'展开 / 收起搜索结果')+'</button>';
+ '<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'收起候选')+'</button>';
  return start+panel+bottom;
 }
 function renderList(query,kind,group,limit,selected){
@@ -114,7 +114,7 @@ function collectRows(){
  return Array.from(document.querySelectorAll("#bom-rows [data-bom-row]")).map(row=>{
   const original=row.dataset.pickerTerm||"";
   return {id:row.querySelector('[name="component"]')?.value||"",
-   qty:row.querySelector('[name="used"]')?.value||1,
+   qty:row.querySelector('[name="used"]')?.value??1,
    term:original||row.querySelector("[data-picker-query]")?.value||"",
    requestUnit:row.dataset.pickerUnit||""};
  });
