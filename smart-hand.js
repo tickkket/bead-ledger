@@ -11,9 +11,9 @@ root.innerHTML='<div class="di-grid">'+
 '<div class="di-field"><label>售价（元）</label><input id="hand-price" class="local-field" type="number" min="0" step="any" placeholder="可填0"></div>'+
 '<div class="di-field"><label>制作件数</label><input id="hand-count" class="local-field" type="number" min="1" step="1" value="1"></div>'+
 '<div class="di-full"><label>作品照片 *</label><div class="di-photo-grid"><div class="di-photo-cell"><label>相册选图</label><input id="hand-photo" class="di-file" type="file" accept="image/*"></div><div class="di-photo-cell"><button type="button" class="local-btn main" data-hand="camera">📷 网页拍照</button><button type="button" class="local-btn" data-hand="edit">编辑图片</button></div></div><img id="hand-photo-preview" alt="作品照片" style="display:none;width:90px;height:90px;object-fit:cover;border-radius:9px;margin-top:8px"></div>'+
-'<div class="di-full"><label>每件用料（口语描述）</label><textarea id="hand-materials" class="local-field" rows="2" placeholder="例如：用了6颗白水晶、2颗珍珠、1个龙虾扣"></textarea></div>'+
+'<div class="di-full"><label>每件用料（可口述，也可跳过后搜索库存）</label><textarea id="hand-materials" class="local-field" rows="2" placeholder="例如：用了6颗白水晶、2颗珍珠、1个龙虾扣"></textarea></div>'+
 '<div class="di-full"><label>做工备注（可选）</label><input id="hand-notes" class="local-field"></div>'+
-'<div class="di-full"><button type="button" class="local-btn main" data-hand="continue">下一步：核对物料和成本</button><div id="hand-status" class="local-result" aria-live="polite"></div></div></div>';
+'<div class="di-full"><button type="button" class="local-btn main" data-hand="continue">识别描述并推荐库存</button><button type="button" class="local-btn" data-hand="manual" style="margin-top:8px">直接搜索库存物料</button><div id="hand-status" class="local-result" aria-live="polite"></div></div></div>';
 const status=t=>q("hand-status").textContent=t;
 function updateKind(){
  const type=q("hand-type").value,size=q("hand-size");
@@ -39,7 +39,7 @@ root.addEventListener("click",async e=>{
  const action=e.target.closest("[data-hand]")?.dataset.hand;if(!action)return;
  if(action==="camera"){if(busy)return;try{await window.BeadPhotoAccess.camera(edit)}catch(err){status(err.message)}return}
  if(action==="edit"){if(!photo){status("请先添加作品图片");return}await edit(photo);return}
- if(action!=="continue"||busy)return;
+ if(!["continue","manual"].includes(action)||busy)return;
  try{
   const type=q("hand-type").value,name=q("hand-name").value.trim(),size=q("hand-size").value.trim();
   const qty=Number(q("hand-count").value),price=q("hand-price").value.trim();
@@ -51,7 +51,7 @@ root.addEventListener("click",async e=>{
   if(type==="ring"&&!size)throw Error("请填写戒号或戒围");
   if(!Number.isInteger(qty)||qty<1)throw Error("制作件数应为正整数");
   if(price!==""&&(!Number.isFinite(Number(price))||Number(price)<0))throw Error("请填写正确售价");
-  if(!narrative)throw Error("请口述每件手作使用的物料与数量");
+  if(action==="continue"&&!narrative)throw Error("请描述每件手作使用的物料与数量，或点「直接搜索库存物料」");
   document.getElementById("local-shade")?.classList.remove("open");
   productForm(null,"hand");
   const form=document.getElementById("editor");if(!form)throw Error("作品编辑表单未打开");
@@ -59,8 +59,8 @@ root.addEventListener("click",async e=>{
    const el=form.querySelector('[name="'+pair[0]+'"]');if(el)el.value=pair[1];
   }
   refreshCraftSize();ui.images.main=photo;updatePreview("main");
-  window.HandMaterialAssist?.apply();
-  toast("请选择用料的具体库存批次并核对成本，再保存");
+  if(action==="continue")window.HandMaterialAssist?.apply();
+  toast("请搜索并确认具体库存物料，核对成本后再保存");
   status("");
  }catch(err){status(err.message||String(err))}
 });
