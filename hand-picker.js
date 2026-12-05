@@ -187,5 +187,13 @@ document.addEventListener("change",event=>{
  const root=input.closest("[data-hand-picker]");if(!root)return;
  root.dataset.pickerLimit=LIMIT;redraw(root);
 });
-window.HandMaterialPicker={row,collectRows,candidates,rating};
+function refreshAll(){
+ document.querySelectorAll("#bom-rows [data-hand-picker]").forEach(root=>{
+  const id=root.querySelector('[name="component"]')?.value||"";
+  const selected=root.querySelector("[data-picker-selected]");
+  if(selected)selected.innerHTML=selectedHtml(id);
+  redraw(root);
+ });
+}
+window.HandMaterialPicker={row,collectRows,candidates,rating,refreshAll};
 })();
