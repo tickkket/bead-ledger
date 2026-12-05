@@ -4,6 +4,9 @@
 (function(){
 "use strict";
 const LIMIT=6;
+const MULTI_LIMIT=14;
+const pieceUnits=new Set(['颗','粒','个','枚','片','件']);
+const multiSelections=new WeakMap();
 const kindLabels={bead:"珠子",metal:"配件",supply:"耗材"};
 const text=x=>String(x??"");
 const norm=x=>text(x).toLowerCase().replace(/[\s·•、，,。;；:：()（）【】\-_/\\]+/g,"");
@@ -73,6 +76,121 @@ function groupOptions(){
  materials().forEach(m=>{const c=category(m);if(c)set.add(c);});
  return [...set].sort((a,b)=>a.localeCompare(b,"zh"));
 }
+
+function unitCompatible(a,b){return !a||!b||a===b||(pieceUnits.has(a)&&pieceUnits.has(b));}
+function unitPerPiece(unit){return pieceUnits.has(unit);}
+function availableFor(m){
+ const root=document.querySelector("#editor");
+ const count=Number(root?.querySelector('[name="producedQty"]')?.value)||1;
+ const pid=root?.querySelector('[name="id"]')?.value||"";
+ const old=state.products?.find(p=>p.id===pid);
+ const previously=(old?.components||[]).filter(c=>c.id===m.id&&!c.manual).reduce((s,c)=>s+Number(c.qty||0),0)*Number(old?.producedQty||0);
+ return Math.max(0,(Number(m.qty||0)+previously)/Math.max(1,count));
+}
+function candidateUnit(root){const id=root.querySelector('[name="component"]')?.value||"";
+ return materials().find(m=>m.id===id)?.unit||root.dataset.pickerUnit||"";}
+function multiTarget(root){return Number(root.querySelector('[name="used"]')?.value)||1;}
+function chosenMulti(root){let selected=multiSelections.get(root);if(!selected){selected=new Map();multiSelections.set(root,selected)}return selected;}
+function multiSummary(root){
+ const chosen=chosenMulti(root);let sum=0,cost=0,invalid=false;
+ for(const [id,qty] of chosen){
+  const m=materials().find(x=>x.id===id);
+  if(!m||!Number.isFinite(qty)||qty<=0||qty>availableFor(m)+1e-9){invalid=true;continue;}
+  sum+=qty;cost+=qty*Number(m.unitCost||0);
+ }
+ const target=multiTarget(root),box=root.querySelector("[data-picker-multi-summary]");
+ if(box)box.innerHTML='<b>已选 '+fmt(sum)+' / '+fmt(target)+' '+safe(candidateUnit(root)||"单位")+
+ '</b> · 这些物料合计 '+money(cost)+(invalid?' · <span class="hand-picker-error">存在超量或无效选项</span>':"")+
+ (sum+1e-9<target?' · 还差 '+fmt(target-sum):"")+
+ (sum>target+1e-9?' · 已超出目标用量':"");
+}
+function multiList(root){
+ const q=root.querySelector("[data-picker-multi-query]")?.value||"";
+ const selected=chosenMulti(root),unit=candidateUnit(root);
+ const limit=Number(root.dataset.multiLimit)||MULTI_LIMIT;
+ const list=candidates(q).filter(m=>unitCompatible(unit,m.unit));
+ const container=root.querySelector("[data-picker-multi-results]");
+ if(!container)return;
+ const shown=list.slice(0,limit);
+ container.innerHTML='<div class="hand-picker-count">找到 '+list.length+' 条候选库存记录。逐条勾选并确认各自用量、图片与成本。</div>'+
+ (shown.length?shown.map(m=>{
+  const max=availableFor(m),checked=selected.has(m.id),qty=checked?selected.get(m.id):Math.min(1,max);
+  const step=unitPerPiece(m.unit)?"1":"any";
+  return '<div class="hand-picker-multi-item">'+
+   '<label class="hand-picker-multi-left"><input type="checkbox" data-picker-multi-id="'+value(m.id)+'" '+(checked?'checked ':'')+(max<=0?'disabled ':'')+'>'+
+   imageHtml(m)+'<span class="hand-picker-copy"><strong>'+safe(m.name)+'</strong>'+details(m)+'</span></label>'+
+   '<div class="hand-picker-multi-qty"><span>每件用量</span><input type="number" class="input" data-picker-multi-qty="'+value(m.id)+'" min="'+(unitPerPiece(m.unit)?'1':'0.0001')+'" max="'+value(fmt(max))+'" step="'+step+'" value="'+value(fmt(qty))+'" '+(!checked?'disabled':'')+'></div></div>';
+ }).join(""):'<div class="hand-picker-unselected">没有匹配的库存，请修改搜索词。不会把不存在的珠子算作已用。</div>')+
+ (list.length>limit?'<button type="button" class="btn small hand-picker-more" data-picker-multi-more>显示更多候选（剩余 '+(list.length-limit)+' 条）</button>':"");
+ multiSummary(root);
+}
+function openMulti(root){
+ const panel=root.querySelector("[data-picker-multi-panel]");if(!panel)return;
+ panel.hidden=!panel.hidden;
+ const toggle=root.querySelector("[data-picker-multi-toggle]");
+ if(toggle)toggle.textContent=panel.hidden?"同款多记录选料":"收起多选";
+ if(panel.hidden)return;
+ const search=root.querySelector("[data-picker-multi-query]"),id=root.querySelector('[name="component"]')?.value;
+ const m=materials().find(x=>x.id===id);
+ if(search&&!search.value.trim())search.value=m?.name||root.dataset.pickerTerm||root.querySelector("[data-picker-query]")?.value||"";
+ if(!multiSelections.has(root)){
+  const initial=new Map();
+  if(m&&availableFor(m)>0)initial.set(id,Math.min(multiTarget(root),availableFor(m)));
+  multiSelections.set(root,initial);
+ }
+ root.dataset.multiLimit=MULTI_LIMIT;
+ multiList(root);
+}
+function quickMatch(root){
+ const chosen=chosenMulti(root),source=materials().find(m=>m.id===root.querySelector('[name="component"]')?.value)||null;
+ const q=root.querySelector("[data-picker-multi-query]")?.value.trim()||source?.name||"";
+ const matching=candidates(q).filter(m=>{
+  if(source)return m.kind===source.kind&&norm(m.name)===norm(source.name)&&norm(m.spec||"")===norm(source.spec||"")&&
+    norm(m.subtype||"")===norm(source.subtype||"")&&norm(m.shape||"")===norm(source.shape||"")&&unitCompatible(source.unit,m.unit);
+  return norm(m.name)===norm(q)&&unitCompatible(candidateUnit(root),m.unit);
+ });
+ const target=multiTarget(root);
+ let chosenQty=[...chosen.values()].reduce((a,b)=>a+b,0);
+ for(const m of matching){
+  if(chosenQty>=target-1e-9)break;
+  const have=chosen.get(m.id)||0,available=Math.max(0,availableFor(m)-have);
+  let amount=Math.min(target-chosenQty,available);
+  if(unitPerPiece(m.unit))amount=Math.floor(amount);
+  if(amount<=0)continue;
+  chosen.set(m.id,have+amount);chosenQty+=amount;
+ }
+ root.dataset.multiLimit=Math.max(MULTI_LIMIT,matching.length);
+ multiList(root);
+}
+function applyMulti(root){
+ const chosen=chosenMulti(root);
+ const allocations=[];
+ const requiredQty=multiTarget(root);
+ let sum=0;
+ const unit=candidateUnit(root);
+ for(const [id,qty]of chosen){
+  const m=materials().find(x=>x.id===id);if(!m)throw Error("有选中的库存记录已不存在，请重新核对");
+  if(!unitCompatible(unit,m.unit))throw Error("选中的物料库存单位不同，请分开填写");
+  if(!Number.isFinite(qty)||qty<=0)throw Error("请核对选中物料的数量");
+  if(unitPerPiece(m.unit)&&!Number.isInteger(qty))throw Error("按颗/个计数的珠子用量必须是整数");
+  if(qty>availableFor(m)+1e-9)throw Error("「"+m.name+"」每件最多可使用 "+fmt(availableFor(m))+(m.unit||"单位")+"，请改选其他库存");
+  allocations.push({id,qty,term:"",requestUnit:m.unit});sum+=qty;
+ }
+ if(!allocations.length)throw Error("请先勾选实际使用的珠子");
+ if(Math.abs(sum-requiredQty)>1e-8)throw Error("本件需要 "+fmt(requiredQty)+"，已选择 "+fmt(sum)+"；请补齐或修改每件总用量");
+ const container=document.querySelector("#bom-rows");
+ if(!container)throw Error("配方区域不存在");
+ const existing=collectRows();
+ const at=[...container.querySelectorAll("[data-bom-row]")].indexOf(root);
+ if(at<0)throw Error("选料行已改变，请重新打开多选");
+ existing.splice(at,1,...allocations);
+ ui.bomRows=existing;
+ container.innerHTML=existing.map((entry,i)=>bomRow(entry,i)).join("");
+ if(typeof previewCost==="function")previewCost();
+ window.LedgerDrafts?.changed?.();
+ if(typeof toast==="function")toast("已添加 "+allocations.length+" 条库存物料，成本按各条实际进价累计");
+}
+
 function row(x={},index=0,locked=false){
  const id=text(x.id),term=text(x.term),hintUnit=text(x.requestUnit);
  const manual=x.manual===true;
@@ -94,7 +212,12 @@ function row(x={},index=0,locked=false){
  '<div class="hand-picker-filters"><select class="select" data-picker-kind aria-label="筛选物料类别">'+kinds+'</select><select class="select" data-picker-group aria-label="筛选具体品类">'+groups+'</select></div>'+
  '<div data-picker-results>'+renderList(term,"","",LIMIT,id)+'</div></div>';
  const stock='<div data-picker-stock'+(manual?' hidden':'')+'><div data-picker-selected>'+selectedHtml(id)+'</div>'+
- (locked?'':panel+'<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'收起候选')+'</button>')+'</div>';
+ (locked?'':panel+'<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'收起候选')+'</button>'+
+ '<div class="hand-picker-multi-actions"><button type="button" class="btn small light" data-picker-multi-toggle>同款多记录选料</button><span class="hand-picker-detail">同种珠子分散在多条库存时使用</span></div>'+
+ '<div data-picker-multi-panel class="hand-picker-multi-panel" hidden><div class="hand-picker-unselected">例如手串用3颗、每条库存只有1颗：在下面分别选中3条记录，系统逐条计算成本并扣库存。</div>'+
+ '<div class="hand-picker-searchline"><input class="input" type="search" data-picker-multi-query placeholder="搜索同款珠子、规格或品类"></div>'+
+ '<div data-picker-multi-results></div><div data-picker-multi-summary class="hand-picker-multi-summary"></div>'+
+ '<div class="hand-picker-multi-footer"><button class="btn small" type="button" data-picker-multi-auto>按同名规格快速勾选（需核对）</button><button class="btn small primary" type="button" data-picker-multi-apply>确认这些珠子及用量</button></div></div>')+'</div>';
  const manualBox='<div class="hand-picker-manual" data-picker-manual'+(!manual?' hidden':'')+'>'+
  '<div class="hand-picker-unselected">仅用于这件手作的成本计算，不新增物料库存，也不扣库存。</div>'+
  '<div class="hand-picker-manual-fields"><label>物料名称 <input class="input" name="manualName" type="text" maxlength="100" placeholder="例如：金曜石貔貅" value="'+value(x.name||term)+'"'+disabled+'></label>'+
@@ -135,10 +258,14 @@ function collectRows(){
  });
 }
 document.addEventListener("click",event=>{
- const el=event.target.closest("[data-picker-choice],[data-picker-more],[data-picker-clear],[data-picker-toggle],[data-picker-mode]");
+ const el=event.target.closest("[data-picker-choice],[data-picker-more],[data-picker-clear],[data-picker-toggle],[data-picker-mode],[data-picker-multi-toggle],[data-picker-multi-auto],[data-picker-multi-apply],[data-picker-multi-more]");
  if(!el)return;
  const root=el.closest("[data-hand-picker]");if(!root)return;
  event.preventDefault();
+ if(el.hasAttribute("data-picker-multi-toggle")){openMulti(root);return;}
+ if(el.hasAttribute("data-picker-multi-auto")){quickMatch(root);return;}
+ if(el.hasAttribute("data-picker-multi-more")){root.dataset.multiLimit=Number(root.dataset.multiLimit||MULTI_LIMIT)+20;multiList(root);return;}
+ if(el.hasAttribute("data-picker-multi-apply")){try{applyMulti(root)}catch(e){if(typeof toast==="function")toast(e.message||String(e))}return;}
  if(el.hasAttribute("data-picker-mode")){
   const mode=el.dataset.pickerMode;
   root.querySelector('[name="materialMode"]').value=mode;
@@ -177,12 +304,32 @@ document.addEventListener("input",event=>{
   if(root&&root.querySelector('[name="materialMode"]')?.value==="manual")
    root.querySelector(".hand-picker-qty-label").textContent="每件用量（"+(input.value||"库存单位")+"）";
  }
+ if(input.matches?.("#editor [data-picker-multi-query]")){
+  const root=input.closest("[data-hand-picker]");if(!root)return;
+  root.dataset.multiLimit=MULTI_LIMIT;multiList(root);return;
+ }
+ if(input.matches?.("#editor [data-picker-multi-qty]")){
+  const root=input.closest("[data-hand-picker]");if(!root)return;
+  const id=input.dataset.pickerMultiQty;
+  if(chosenMulti(root).has(id))chosenMulti(root).set(id,Number(input.value));
+  multiSummary(root);return;
+ }
  if(!input.matches?.("#editor [data-picker-query]"))return;
  const root=input.closest("[data-hand-picker]");if(!root)return;
  root.dataset.pickerLimit=LIMIT;redraw(root);
 });
 document.addEventListener("change",event=>{
  const input=event.target;
+ if(input.matches?.("#editor [data-picker-multi-id]")){
+  const root=input.closest("[data-hand-picker]");if(!root)return;
+  const id=input.dataset.pickerMultiId,chosen=chosenMulti(root);
+  if(input.checked){
+   const m=materials().find(x=>x.id===id),max=m?availableFor(m):0;
+   const qty=Math.min(1,max);if(qty<=0){input.checked=false;return;}
+   chosen.set(id,qty);
+  }else chosen.delete(id);
+  multiList(root);return;
+ }
  if(!input.matches?.("#editor [data-picker-kind],#editor [data-picker-group]"))return;
  const root=input.closest("[data-hand-picker]");if(!root)return;
  root.dataset.pickerLimit=LIMIT;redraw(root);
@@ -195,5 +342,5 @@ function refreshAll(){
   redraw(root);
  });
 }
-window.HandMaterialPicker={row,collectRows,candidates,rating,refreshAll};
+window.HandMaterialPicker={row,collectRows,candidates,rating,refreshAll,unitCompatible,availableFor};
 })();
