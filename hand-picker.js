@@ -215,6 +215,7 @@ function row(x={},index=0,locked=false){
  (locked?'':panel+'<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'收起候选')+'</button>'+
  '<div class="hand-picker-multi-actions"><button type="button" class="btn small light" data-picker-multi-toggle>同款多记录选料</button><span class="hand-picker-detail">同种珠子分散在多条库存时使用</span></div>'+
  '<div data-picker-multi-panel class="hand-picker-multi-panel" hidden><div class="hand-picker-unselected">例如手串用3颗、每条库存只有1颗：在下面分别选中3条记录，系统逐条计算成本并扣库存。</div>'+
+ '<label class="hand-picker-multi-target">这款珠子每件一共需要 <input class="input" type="number" data-picker-multi-target min="0.0001" step="any" value="'+value(x.qty??1)+'"> '+safe(unit)+'（按每件成品计算）</label>'+
  '<div class="hand-picker-searchline"><input class="input" type="search" data-picker-multi-query placeholder="搜索同款珠子、规格或品类"></div>'+
  '<div data-picker-multi-results></div><div data-picker-multi-summary class="hand-picker-multi-summary"></div>'+
  '<div class="hand-picker-multi-footer"><button class="btn small" type="button" data-picker-multi-auto>按同名规格快速勾选（需核对）</button><button class="btn small primary" type="button" data-picker-multi-apply>确认这些珠子及用量</button></div></div>')+'</div>';
@@ -304,6 +305,12 @@ document.addEventListener("input",event=>{
   if(root&&root.querySelector('[name="materialMode"]')?.value==="manual")
    root.querySelector(".hand-picker-qty-label").textContent="每件用量（"+(input.value||"库存单位")+"）";
  }
+ if(input.matches?.("#editor [data-picker-multi-target]")){
+  const root=input.closest("[data-hand-picker]");if(!root)return;
+  const used=root.querySelector('[name="used"]');if(used)used.value=input.value;
+  multiSummary(root);
+  return;
+ }
  if(input.matches?.("#editor [data-picker-multi-query]")){
   const root=input.closest("[data-hand-picker]");if(!root)return;
   root.dataset.multiLimit=MULTI_LIMIT;multiList(root);return;
@@ -313,6 +320,11 @@ document.addEventListener("input",event=>{
   const id=input.dataset.pickerMultiQty;
   if(chosenMulti(root).has(id))chosenMulti(root).set(id,Number(input.value));
   multiSummary(root);return;
+ }
+ if(input.matches?.('#editor [name="used"]')){
+  const root=input.closest("[data-hand-picker]");
+  const target=root?.querySelector("[data-picker-multi-target]");
+  if(target){target.value=input.value;multiSummary(root)}
  }
  if(!input.matches?.("#editor [data-picker-query]"))return;
  const root=input.closest("[data-hand-picker]");if(!root)return;
