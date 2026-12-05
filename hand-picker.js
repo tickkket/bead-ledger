@@ -74,24 +74,35 @@ function groupOptions(){
  return [...set].sort((a,b)=>a.localeCompare(b,"zh"));
 }
 function row(x={},index=0,locked=false){
- const id=text(x.id),term=text(x.term),unit=text(x.requestUnit);
- const selected=materials().find(m=>m.id===id);
- const start='<div class="line-entry hand-bom-row" data-bom-row="'+index+'" data-hand-picker data-picker-term="'+value(term)+'" data-picker-unit="'+value(unit)+'" data-picker-limit="'+LIMIT+'">'+
- (term?'<div class="hint">口述：'+safe(term)+' '+safe(x.qty||"待填")+safe(unit)+' · 请核对具体批次</div>':"")+
- '<div class="hand-picker-header"><b>库存物料 '+(index+1)+'</b><button class="btn small danger" type="button" data-action="remove-bom-row" data-index="'+index+'"'+(locked?' disabled':'')+'>移除</button></div>'+
- '<input type="hidden" name="component" value="'+value(id)+'"'+(locked?' disabled':'')+'>'+
- '<div data-picker-selected>'+selectedHtml(id)+'</div>';
- const bottom='<div class="hand-picker-quantity"><label class="hand-picker-qty-label">每件用量（'+safe(selected?.unit||unit||"库存单位")+'）</label><input class="input" name="used" type="number" min="0" step="any" value="'+value(x.qty??1)+'"'+(locked?' disabled':'')+'></div></div>';
- if(locked)return start+bottom;
+ const id=text(x.id),term=text(x.term),hintUnit=text(x.requestUnit);
+ const manual=x.manual===true;
+ const item=materials().find(m=>m.id===id);
+ const unit=manual?text(x.unit||hintUnit||"颗"):text(item?.unit||hintUnit||"库存单位");
+ const disabled=locked?" disabled":"";
+ const start='<div class="line-entry hand-bom-row" data-bom-row="'+index+'" data-hand-picker data-picker-term="'+value(term)+'" data-picker-unit="'+value(hintUnit)+'" data-picker-limit="'+LIMIT+'">'+
+ (term?'<div class="hint">口述：'+safe(term)+' '+safe(x.qty??"待填")+safe(hintUnit)+' · 请核对具体批次</div>':"")+
+ '<div class="hand-picker-header"><b>使用物料 '+(index+1)+'</b><button class="btn small danger" type="button" data-action="remove-bom-row" data-index="'+index+'"'+disabled+'>移除</button></div>'+
+ '<input type="hidden" name="component" value="'+value(id)+'">'+
+ '<input type="hidden" name="materialMode" value="'+(manual?"manual":"stock")+'">';
+ const tabs=locked?"":'<div class="hand-picker-mode-tabs"><button type="button" class="btn small'+(!manual?' primary':'')+'" data-picker-mode="stock" aria-pressed="'+(!manual)+'">从库存选择</button>'+
+ '<button type="button" class="btn small'+(manual?' primary':'')+'" data-picker-mode="manual" aria-pressed="'+manual+'">物料未录入 · 手动填价</button></div>';
  const kinds='<option value="">所有物料类别</option>'+Object.keys(kindLabels).map(k=>'<option value="'+k+'">'+kindLabels[k]+'</option>').join("");
  const groups='<option value="">所有品类</option>'+groupOptions().map(g=>'<option value="'+value(g)+'">'+safe(g)+'</option>').join("");
  const panel='<div class="hand-picker-panel" data-picker-panel'+(id?' hidden':'')+'>'+
  '<div class="hand-picker-searchline"><input type="search" class="input" data-picker-query aria-label="按名称、品类、卡数等查找库存物料" placeholder="搜名称、品类、卡数、尺寸、形状、批次…" value="'+value(term)+'" autocomplete="off">'+
  '<button type="button" class="btn small" data-picker-clear>清空</button></div>'+
  '<div class="hand-picker-filters"><select class="select" data-picker-kind aria-label="筛选物料类别">'+kinds+'</select><select class="select" data-picker-group aria-label="筛选具体品类">'+groups+'</select></div>'+
- '<div data-picker-results>'+renderList(term,"","",LIMIT,id)+'</div></div>'+
- '<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'收起候选')+'</button>';
- return start+panel+bottom;
+ '<div data-picker-results>'+renderList(term,"","",LIMIT,id)+'</div></div>';
+ const stock='<div data-picker-stock'+(manual?' hidden':'')+'><div data-picker-selected>'+selectedHtml(id)+'</div>'+
+ (locked?'':panel+'<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'收起候选')+'</button>')+'</div>';
+ const manualBox='<div class="hand-picker-manual" data-picker-manual'+(!manual?' hidden':'')+'>'+
+ '<div class="hand-picker-unselected">仅用于这件手作的成本计算，不新增物料库存，也不扣库存。</div>'+
+ '<div class="hand-picker-manual-fields"><label>物料名称 <input class="input" name="manualName" type="text" maxlength="100" placeholder="例如：金曜石貔貅" value="'+value(x.name||term)+'"'+disabled+'></label>'+
+ '<label>计量单位 <input class="input" name="manualUnit" type="text" maxlength="12" placeholder="颗 / 个 / 米" value="'+value(x.unit||hintUnit||"颗")+'"'+disabled+'></label>'+
+ '<label>每单位成本（元） <input class="input" name="manualUnitCost" type="number" min="0" step="any" placeholder="例如：0.50" value="'+value(x.unitCost??"")+'"'+disabled+'></label></div></div>';
+ const qty='<div class="hand-picker-quantity"><label class="hand-picker-qty-label">每件用量（'+safe(unit)+'）</label>'+
+ '<input class="input" name="used" type="number" min="0" step="any" value="'+value(x.qty??1)+'"'+disabled+'></div>';
+ return start+tabs+stock+manualBox+qty+'</div>';
 }
 function renderList(query,kind,group,limit,selected){
  const list=candidates(query,kind,group);
@@ -115,15 +126,34 @@ function collectRows(){
   const original=row.dataset.pickerTerm||"";
   return {id:row.querySelector('[name="component"]')?.value||"",
    qty:row.querySelector('[name="used"]')?.value??1,
+   manual:row.querySelector('[name="materialMode"]')?.value==="manual",
+   name:row.querySelector('[name="manualName"]')?.value||"",
+   unit:row.querySelector('[name="manualUnit"]')?.value||"",
+   unitCost:row.querySelector('[name="manualUnitCost"]')?.value??"",
    term:original||row.querySelector("[data-picker-query]")?.value||"",
    requestUnit:row.dataset.pickerUnit||""};
  });
 }
 document.addEventListener("click",event=>{
- const el=event.target.closest("[data-picker-choice],[data-picker-more],[data-picker-clear],[data-picker-toggle]");
+ const el=event.target.closest("[data-picker-choice],[data-picker-more],[data-picker-clear],[data-picker-toggle],[data-picker-mode]");
  if(!el)return;
  const root=el.closest("[data-hand-picker]");if(!root)return;
  event.preventDefault();
+ if(el.hasAttribute("data-picker-mode")){
+  const mode=el.dataset.pickerMode;
+  root.querySelector('[name="materialMode"]').value=mode;
+  root.querySelector("[data-picker-stock]").hidden=mode==="manual";
+  root.querySelector("[data-picker-manual]").hidden=mode!=="manual";
+  root.querySelectorAll("[data-picker-mode]").forEach(b=>{
+   const active=b.dataset.pickerMode===mode;b.classList.toggle("primary",active);
+   b.setAttribute("aria-pressed",String(active));
+  });
+  const unit=mode==="manual"?root.querySelector('[name="manualUnit"]')?.value:
+    materials().find(m=>m.id===root.querySelector('[name="component"]')?.value)?.unit;
+  root.querySelector(".hand-picker-qty-label").textContent="每件用量（"+(unit||"库存单位")+"）";
+  if(typeof previewCost==="function")previewCost();
+  return;
+ }
  if(el.hasAttribute("data-picker-choice")){
   const id=el.dataset.pickerChoice;
   const m=materials().find(x=>x.id===id);if(!m)return;
@@ -142,6 +172,11 @@ document.addEventListener("click",event=>{
 });
 document.addEventListener("input",event=>{
  const input=event.target;
+ if(input.matches?.('#editor [name="manualUnit"]')){
+  const root=input.closest("[data-hand-picker]");
+  if(root&&root.querySelector('[name="materialMode"]')?.value==="manual")
+   root.querySelector(".hand-picker-qty-label").textContent="每件用量（"+(input.value||"库存单位")+"）";
+ }
  if(!input.matches?.("#editor [data-picker-query]"))return;
  const root=input.closest("[data-hand-picker]");if(!root)return;
  root.dataset.pickerLimit=LIMIT;redraw(root);
