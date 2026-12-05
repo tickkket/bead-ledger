@@ -88,12 +88,12 @@ async function refreshCount(){
 }
 function begin(info){
  clearTimeout(debounce);
- active={id:unique(),title:info.title||"未命名表单",onSave:info.onSave||"save-product",saveLabel:info.saveLabel||"保存",changed:false,saved:false};
+ active={id:unique(),title:info.title||"未命名表单",onSave:info.onSave||"save-product",saveLabel:info.saveLabel||"保存",changed:false,saved:false,revision:0};
  // Wait for the parent form to finish assigning existing photos and building dynamic sections.
 }
 function changed(){
  if(!active||!el("#editor"))return;
- active.changed=true;
+ active.changed=true;active.revision=(active.revision||0)+1;
  clearTimeout(debounce);
  debounce=setTimeout(()=>{saveNow().catch(e=>notifyError(e))},600);
 }
@@ -106,11 +106,12 @@ async function saveNow(force=false){
  if(!active||!el("#editor"))return false;
  if(!active.changed&&!force)return active.saved;
  const rec=capture();if(!rec)return false;
+ const revision=active.revision;
  // Preserve sequence: older slow image writes must not overwrite newer revisions.
  const job=writeQueue.catch(()=>{}).then(()=>put(rec));
  writeQueue=job;
  await job;
- if(active&&active.id===rec.id){active.saved=true;active.changed=false;}
+ if(active&&active.id===rec.id){active.saved=true;if(active.revision===revision)active.changed=false;else{clearTimeout(debounce);debounce=setTimeout(()=>saveNow().catch(notifyError),150)}}
  await refreshCount();
  return true;
 }
@@ -152,7 +153,7 @@ function dialogAction(content,buttons){
 }
 async function requestLeave(next){
  if(!active||!el("#editor")){next();return}
- if(!active.changed){resetSession();next();return}
+ if(!active.changed&&!active.saved){resetSession();next();return}
  dialogAction({title:"还没录完，要先存草稿吗？",message:"当前内容尚未正式保存。可以存为草稿后离开，下次从「草稿箱」继续填写；不保存则丢弃这次记录。"},[
   {label:"继续填写",run:()=>true},
   {label:"丢弃并离开",run:async()=>{await discard();next();return true}},
@@ -196,7 +197,7 @@ function resume(rec){
  if(!rec||typeof rec.formHtml!=="string"||!rec.onSave)return;
  // Saved HTML originated from this application's own form fields, not from a remote page.
  openModal(rec.title,rec.formHtml,rec.onSave,rec.saveLabel);
- if(active){active.id=rec.id;active.saved=true;active.changed=false;}
+ if(active){active.id=rec.id;active.saved=true;active.changed=false;active.revision=0;}
  ui.images={...(rec.images||{})};
  if(typeof updatePreview==="function")Object.keys(ui.images).forEach(key=>updatePreview(key));
  window.HandMaterialPicker?.refreshAll?.();
@@ -230,4 +231,5 @@ function init(){
  });
 }
 window.LedgerDrafts={init,begin,changed,saveNow,completed,discard,requestLeave,openList,afterRender,refreshCount};
+init();
 })();
