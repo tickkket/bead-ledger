@@ -122,13 +122,40 @@
 .quick{grid-template-columns:repeat(4,minmax(0,1fr))}
 .quick [data-action="open-smart-intake"]{background:var(--soft);border-color:#bcd7c3;color:var(--accent)}
 @media(max-width:740px){.quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style><style id="hand-picker-v68">
+#editor .hand-bom-row{display:block;background:#fff;border:1px solid #dce5de;padding:12px;margin:10px 0}
+#editor .hand-picker-header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}
+#editor .hand-picker-header b{font-size:13px}
+#editor .hand-picker-panel{margin:10px 0 0}
+#editor .hand-picker-panel[hidden]{display:none}
+#editor .hand-picker-searchline{display:flex;gap:7px;align-items:center}
+#editor .hand-picker-searchline .input{min-width:0;flex:1}
+#editor .hand-picker-filters{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+#editor .hand-picker-filters select{min-width:0;font-size:12px}
+#editor .hand-picker-count{font-size:11px;color:#65746a;padding:9px 2px 5px}
+#editor .hand-picker-result{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid #e0e6e0;background:#fff;border-radius:10px;padding:8px;margin:6px 0;color:var(--ink)}
+#editor .hand-picker-result:hover,#editor .hand-picker-result:focus-visible{border-color:var(--accent);background:#f5faf6}
+#editor .hand-picker-result.is-selected{background:#edf5ed;border-color:#6e9576}
+#editor .hand-picker-thumb{display:block;flex:none;width:54px;height:54px;border-radius:8px;object-fit:cover;background:#f5f5f0}
+#editor .hand-picker-no-image{display:flex;justify-content:center;align-items:center;font-size:11px;color:#88938b;border:1px dashed #cdd5cc}
+#editor .hand-picker-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+#editor .hand-picker-copy strong{font-size:13px;color:#24362e;line-height:1.4}
+#editor .hand-picker-detail{font-size:11px;color:#67766e;line-height:1.45}
+#editor .hand-picker-picked{display:flex;align-items:center;gap:10px;border:1px solid #b7d5bc;background:#f7fbf7;border-radius:10px;padding:9px}
+#editor .hand-picker-check{align-self:flex-start;white-space:nowrap;color:var(--accent);font-size:11px;font-weight:650}
+#editor .hand-picker-unselected{font-size:12px;line-height:1.6;color:#69776e;padding:12px;background:#f5f7f3;border-radius:9px}
+#editor .hand-picker-toggle{margin-top:8px}
+#editor .hand-picker-more{display:block;width:100%;margin-top:8px}
+#editor .hand-picker-quantity{margin-top:10px;max-width:240px}
+#editor .hand-picker-qty-label{display:block;font-size:12px;font-weight:650;color:#53655a;margin-bottom:5px}
+@media(max-width:420px){#editor .hand-picker-filters{grid-template-columns:1fr}#editor .hand-picker-thumb{width:47px;height:47px}#editor .hand-picker-result{gap:8px}}
 </style></head>
 <body>
 <div id="app" class="shell"></div><div id="modal-root"></div><div id="toast-root"></div>
 <script>
 'use strict';
 // 本地账本核心无网络请求；PWA shell 另行缓存。金额内部用数值，展示时保留两位小数；原始用量保持最多四位小数。
-const UI_RELEASE=67; // Display version; IndexedDB schema version stays 34.
+const UI_RELEASE=68; // Display version; IndexedDB schema version stays 34.
 const APP_VERSION=34, DB_NAME='bead-stall-ledger-v1', STORE='app', KEY='snapshot';
 const uid=()=>('i'+Date.now().toString(36)+Math.random().toString(36).slice(2,9));
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
@@ -628,7 +655,7 @@ function blindForm(autoRestore=true){ui.blindRows=[{}];ui.images={};const body=`
 木珠,檀木珠,檀木,6mm,,普通,3,福利"></textarea><input type="file" class="input" style="margin-top:8px" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" id="blind-import-file"><div class="hint">照片截图暂不能可靠地离线识别文字，请复制原表格内容或导出CSV后导入。导入会替换当前已填的优选珠及福利珠明细，请先保存图片/草稿。</div><div id="blind-import-result" class="info" style="margin-top:8px">尚未导入</div></div><div class="field wide">${field('welfareLines','福利珠分类明细（可留空；Excel可粘贴）','',{wide:true,type:'textarea',placeholder:'名称 [Tab] 品类 [Tab] 规格 [Tab] 颗数 [Tab] 形状 [Tab] 硬度（晶石/玉石必填） [Tab] 珠子大类'})}</div><hr class="hr"><div class="flex" style="justify-content:space-between;margin-bottom:9px"><b>优选珠（每颗独立成本）</b><div class="actions"><button class="btn small" data-action="add-blind-row">＋ 加一颗</button><button class="btn small" data-action="duplicate-blind-row">复制上一颗</button></div></div><div id="blind-rows">${blindRow({},0)}</div><div class="info">表格中「优选」会拆分为逐颗记录；「福利」会按品类聚合为零成本库存。确认总颗数与明细一致后再入库；晶石和玉石须选择高硬度或低硬度。</div>`;openModal('录入散珠盲盒',body,'save-blind','确认分摊并入库');blindDraftTouched=false;refreshMarketEstimates();updateBlindQuantityStatus();if(autoRestore)setTimeout(()=>restoreBlindDraft(true).catch(err=>{if(err.message==='当前浏览器没有找到可恢复的盲盒草稿')blindDraftStatus('当前浏览器没有检测到已保存草稿');else{console.warn('自动恢复草稿出错',err);blindDraftStatus('恢复检测出错，请点恢复草稿',true)}}),0);else blindDraftStatus('新录入尚未保存草稿')}
 
 function batchForm(){ui.batchRows=[];let body=`<div class="info">支持多行快速录入，第一列起依次为：<b>类别、名称、单价、数量、单位、渠道、备注、使用状态（可选）、硬度（晶石／玉石必填）</b>。可粘贴 Excel 的制表符分隔内容，每行一条。类别只填「配件」「耗材」或「散珠」。工具请单独使用物料表单设置折旧。</div><div class="field" style="margin-top:12px"><label>批量粘贴区</label><textarea class="textarea" name="bulk" style="min-height:190px" placeholder="配件\t龙虾扣\t0.20\t50\t个\t直播间\t银色\n耗材\t弹力线\t1.50\t20\t米\t网店\t透明\n散珠\t木珠\t0.30\t40\t颗\t批发店\t8mm"></textarea></div><div class="hint muted">单价指每单位实际进价，数量指这次买入的总单位数量。粘贴前不需要表头；图片可在入库后逐条编辑添加。状态列可填未用/已用/已卖/自戴；水晶晶石类和玛瑙玉石类还需在单独一列填写高硬度或低硬度；未填状态时使用整批默认状态。</div>${sel('defaultUsageStatus','整批默认使用状态（可选，未单独填写时使用）','',usageStatusOptions())}`;openModal('批量录入物料',body,'save-batch','校验并批量入库')}
-function bomRow(x={},index=0,locked=false){const sorted=window.HandMaterialAssist?.options(x.term||'')||state.materials.filter(m=>m.kind!=='tool');const opt=sorted.map(m=>[m.id,`${m.name}｜${m.subtype||''} ${m.shape?'·'+m.shape:''} ${m.spec||''}｜余${fmt(m.qty)}${m.unit}｜${money(m.unitCost)}/${m.unit}`]);return `<div class="flex line-entry" data-bom-row="${index}" style="align-items:flex-end"><div class="grow" style="min-width:145px">${x.term?`<div class="hint">口述：${esc(x.term)} ${esc(x.qty||'待填')}${esc(x.requestUnit||'')} · 请选具体批次</div>`:''}${sel('component','物料',x.id||'',[['','请选择物料'],...opt])}</div><div style="width:105px">${num('used','每件用量',x.qty??1,{min:0,step:'any'})}</div><button class="btn small danger" type="button" data-action="remove-bom-row" data-index="${index}" ${locked?'disabled':''}>移除</button></div>`}
+function bomRow(x={},index=0,locked=false){if(window.HandMaterialPicker?.row)return window.HandMaterialPicker.row(x,index,locked);const sorted=window.HandMaterialAssist?.options(x.term||'')||state.materials.filter(m=>m.kind!=='tool');const opt=sorted.map(m=>[m.id,`${m.name}｜${m.subtype||''} ${m.shape?'·'+m.shape:''} ${m.spec||''}｜余${fmt(m.qty)}${m.unit}｜${money(m.unitCost)}/${m.unit}`]);return `<div class="flex line-entry" data-bom-row="${index}" style="align-items:flex-end"><div class="grow" style="min-width:145px">${x.term?`<div class="hint">口述：${esc(x.term)} ${esc(x.qty||'待填')}${esc(x.requestUnit||'')} · 请选具体批次</div>`:''}${sel('component','物料',x.id||'',[['','请选择物料'],...opt])}</div><div style="width:105px">${num('used','每件用量',x.qty??1,{min:0,step:'any'})}</div><button class="btn small danger" type="button" data-action="remove-bom-row" data-index="${index}" ${locked?'disabled':''}>移除</button></div>`}
 const CRAFT_TYPES=[["bracelet","手链 / 手串"],["necklace","项链"],["stud","耳钉"],["clip","耳夹"],["ring","戒指"],["wire","绕线作品"]];
 const CRAFT_TYPE_LABEL=Object.fromEntries(CRAFT_TYPES);
 function craftSizeLabel(type){
@@ -864,8 +891,8 @@ function handleAction(action,btn){const id=btn.dataset.id;
  case 'close-modal':closeModal();render();break;
  case 'hand-parse':window.HandMaterialAssist?.apply();break;
   case 'hand-dictate':window.HandMaterialAssist?.dictate();break;
-  case 'add-bom-row':ui.bomRows=getBomLoose();ui.bomRows.push({id:'',qty:1});$('#bom-rows').innerHTML=ui.bomRows.map((b,i)=>bomRow(b,i)).join('');previewCost();break;
- case 'remove-bom-row':ui.bomRows=getBomLoose();ui.bomRows.splice(Number(btn.dataset.index),1);$('#bom-rows').innerHTML=ui.bomRows.map((b,i)=>bomRow(b,i)).join('');previewCost();break;
+  case 'add-bom-row':ui.bomRows=window.HandMaterialPicker?.collectRows?.()||getBomLoose();ui.bomRows.push({id:'',qty:1});$('#bom-rows').innerHTML=ui.bomRows.map((b,i)=>bomRow(b,i)).join('');previewCost();break;
+ case 'remove-bom-row':ui.bomRows=window.HandMaterialPicker?.collectRows?.()||getBomLoose();ui.bomRows.splice(Number(btn.dataset.index),1);$('#bom-rows').innerHTML=ui.bomRows.map((b,i)=>bomRow(b,i)).join('');previewCost();break;
  case 'sync-blind-total':{
  const root=$('#editor'),all=collectBlindRows(),count=all.filter(hasBlindBeadContent).length;
  if(!count){toast('请先填写优选珠信息');break}
@@ -911,4 +938,4 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&ui.modal){c
 window.addEventListener('scroll',()=>{try{sessionStorage.setItem('bead-ledger-scroll-'+ui.tab,String(Math.round(window.scrollY)))}catch(e){}},{passive:true});
 window.addEventListener('pagehide',()=>{try{localStorage.setItem('bead-ledger-last-tab',ui.tab);sessionStorage.setItem('bead-ledger-scroll-'+ui.tab,String(Math.round(window.scrollY)))}catch(e){}});
 (async()=>{await openStore();const xianyuMigration=await migrateXianyuPurchaseChannels();render();if(xianyuMigration.failed)toast('旧购买渠道未能更新，原记录已保留');requestAnimationFrame(()=>{try{const saved=Number(sessionStorage.getItem('bead-ledger-scroll-'+ui.tab)||0);if(Number.isFinite(saved)&&saved>0)window.scrollTo(0,saved)}catch(e){}});if(storageMode==='unavailable')toast('当前浏览器无法保存数据，请换用 Chrome / Edge，切勿直接记正式账')})();
-</script><script defer src="./hand-material.js"></script><script defer src="./photo-editor.js?v=65"></script><script defer src="./photo-access.js"></script><script defer src="./ai-assistant.js?v=63"></script><script defer src="./bead-conversion.js"></script><script defer src="./metal-accessories.js?v=63"></script><script defer src="./legacy-clearance.js"></script><script defer src="./blind-edit.js?v=63"></script><script defer src="./daily-intake.js?v=63"></script><script defer src="./ai-enhance.js?v=62"></script><script defer src="./smart-hand.js"></script><script defer src="./smart-out.js"></script><script defer src="./ledger-search.js?v=62"></script><script defer src="./blind-allocation.js?v=65"></script><script defer src="./blind-ai-workflow.js?v=67"></script><script defer src="./pwa.js?v=67"></script></body></html>
+</script><script defer src="./hand-material.js"></script><script defer src="./hand-picker.js?v=68"></script><script defer src="./photo-editor.js?v=65"></script><script defer src="./photo-access.js"></script><script defer src="./ai-assistant.js?v=63"></script><script defer src="./bead-conversion.js"></script><script defer src="./metal-accessories.js?v=63"></script><script defer src="./legacy-clearance.js"></script><script defer src="./blind-edit.js?v=63"></script><script defer src="./daily-intake.js?v=63"></script><script defer src="./ai-enhance.js?v=62"></script><script defer src="./smart-hand.js"></script><script defer src="./smart-out.js"></script><script defer src="./ledger-search.js?v=62"></script><script defer src="./blind-allocation.js?v=65"></script><script defer src="./blind-ai-workflow.js?v=67"></script><script defer src="./pwa.js?v=67"></script></body></html>
