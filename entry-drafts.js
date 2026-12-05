@@ -228,7 +228,7 @@ function init(){
  });
  window.addEventListener("pagehide",()=>{if(active?.changed)saveNow().catch(notifyError)});
  window.addEventListener("beforeunload",e=>{
-  if(active?.changed){saveNow().catch(()=>{});e.preventDefault();e.returnValue="";}
+  if(active?.changed||active?.saved){if(active.changed)saveNow().catch(()=>{});e.preventDefault();e.returnValue="";}
  });
 }
 window.LedgerDrafts={init,begin,changed,saveNow,completed,discard,requestLeave,openList,afterRender,refreshCount};
