@@ -151,11 +151,11 @@ function fromMessage(error,root){
 }
 document.addEventListener("input",event=>{
  const container=event.target.closest?.(".form-focus-invalid");
- if(container){container.classList.remove("form-focus-invalid");container.querySelectorAll(".form-focus-tip").forEach(x=>x.remove())}
+ if(container){container.classList.remove("form-focus-invalid");container.querySelectorAll(".form-focus-invalid-label").forEach(x=>x.classList.remove("form-focus-invalid-label"));container.querySelectorAll(".form-focus-tip").forEach(x=>x.remove())}
 },true);
 document.addEventListener("change",event=>{
  const container=event.target.closest?.(".form-focus-invalid");
- if(container){container.classList.remove("form-focus-invalid");container.querySelectorAll(".form-focus-tip").forEach(x=>x.remove())}
+ if(container){container.classList.remove("form-focus-invalid");container.querySelectorAll(".form-focus-invalid-label").forEach(x=>x.classList.remove("form-focus-invalid-label"));container.querySelectorAll(".form-focus-tip").forEach(x=>x.remove())}
 },true);
 window.FormFocus={preflight,handle:fromMessage,focus,clear};
 })();
