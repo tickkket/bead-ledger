@@ -62,7 +62,8 @@ function preflight(action,root,ui){
     if(missing(byName(root,"usageStatus")))return !fail("usageStatus","请选择使用状态");
     if(missing(byName(root,"name")))return !fail("name","请填写成品名称");
     if(missing(byName(root,"price"))||Number(val("price"))<0)return !fail("price","请填写有效售价");
-    if(!(Number(val("producedQty"))>=1))return !fail("producedQty","请填写正确的制作数量");
+    const editingLinked=!!(val("id")&&typeof state!=="undefined"&&state.products?.some(p=>p.id===val("id")&&p.linkedMaterialId));
+    if(!Number.isInteger(Number(val("producedQty")))||Number(val("producedQty"))<(editingLinked?0:1))return !fail("producedQty","请填写正确的入库件数");
     if(val("type")==="hand"){
      const isNew=!val("id"),craftType=val("craftType");
      if(isNew&&missing(byName(root,"craftType")))return !fail("craftType","请选择手作成品类型");
