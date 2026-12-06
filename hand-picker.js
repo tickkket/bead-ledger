@@ -211,7 +211,7 @@ function row(x={},index=0,locked=false){
  '<button type="button" class="btn small" data-picker-clear>清空</button></div>'+
  '<div class="hand-picker-filters"><select class="select" data-picker-kind aria-label="筛选物料类别">'+kinds+'</select><select class="select" data-picker-group aria-label="筛选具体品类">'+groups+'</select></div>'+
  '<div data-picker-results>'+renderList(term,"","",LIMIT,id)+'</div></div>';
- const stock='<div data-picker-stock'+(manual?' hidden':'')+'><div data-picker-selected>'+selectedHtml(id)+'</div>'+
+ const stock='<div data-picker-stock'+(manual?' hidden':'')+'><div data-picker-selected>'+selectedHtml(id)+'</div>'+ '<div data-strand-box>'+(locked?'':(window.StrandSplit?.miniHtml?.(item)||''))+'</div>'+
  (locked?'':panel+'<button type="button" class="btn small hand-picker-toggle" data-picker-toggle>'+(id?'更换库存物料':'收起候选')+'</button>'+
  '<div class="hand-picker-multi-actions"><button type="button" class="btn small light" data-picker-multi-toggle>同款多记录选料</button><span class="hand-picker-detail">同种珠子分散在多条库存时使用</span></div>'+
  '<div data-picker-multi-panel class="hand-picker-multi-panel" hidden><div class="hand-picker-unselected">例如手串用3颗、每条库存只有1颗：在下面分别选中3条记录，系统逐条计算成本并扣库存。</div>'+
@@ -287,6 +287,7 @@ document.addEventListener("click",event=>{
   const m=materials().find(x=>x.id===id);if(!m)return;
   root.querySelector('[name="component"]').value=id;
   root.querySelector("[data-picker-selected]").innerHTML=selectedHtml(id);
+  window.StrandSplit?.updateMini?.(root);
   root.querySelector(".hand-picker-qty-label").textContent="每件用量（"+(m.unit||"库存单位")+"）";
   root.querySelector("[data-picker-panel]").hidden=true;
   const toggle=root.querySelector("[data-picker-toggle]");if(toggle)toggle.textContent="更换库存物料";
@@ -351,6 +352,7 @@ function refreshAll(){
   const id=root.querySelector('[name="component"]')?.value||"";
   const selected=root.querySelector("[data-picker-selected]");
   if(selected)selected.innerHTML=selectedHtml(id);
+  window.StrandSplit?.updateMini?.(root);
   redraw(root);
  });
 }
