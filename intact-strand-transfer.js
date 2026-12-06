@@ -123,7 +123,7 @@ async function toMaterial(id,number,options={}){
    if(isHardnessGroup(beadGroup)&&!HARDNESS_VALUES.has(hardness))throw Error("晶石或玉石需要选择高硬度或低硬度");
    m={id:uid(),kind:"bead",name,usageStatus:"未用",beadGroup,subtype,
     hardness:isHardnessGroup(beadGroup)?hardness:"",shape:options.shape||"",
-    purchaseType:"strand",unit:options.unit||p.transferUnit||"串",qty,initialQty:qty,unitCost:cost,
+    purchaseType:(options.unit||p.transferUnit||"串")==="串"?"strand":"loose",unit:options.unit||p.transferUnit||"串",qty,initialQty:qty,unitCost:cost,
     source:product.source||"",purchaseDate:today(),spec:product.spec||"",
     image:product.image||"",notes:product.notes||"",weight:0,
     grade:"普通",flaw:"",marketGram:0,suggestedPrice:0,
@@ -146,7 +146,7 @@ function openToProduct(id){
  const linked=linkedProduct(m);
  const body='<input name="transferId" type="hidden" value="'+attr(id)+'">'+
  '<div class="info">从物料库存转为外购可售成品。原进货成本 '+money(m.unitCost)+'/'+esc(m.unit)+'，现有 '+fmt(m.qty)+' '+esc(m.unit)+'；本次转出多少，物料库存就减少多少。转完后从物料列表隐藏，历史记录仍保留。</div>'+
- num("transferQty","本次上架数量（"+m.unit+"）",m.qty,{min:1,step:1})+
+ num("transferQty","本次上架数量（"+m.unit+"）",Math.floor(Number(m.qty)),{min:1,step:1})+
  (linked?'<div class="info">将转回关联成品「'+esc(linked.name)+'」，售价沿用原成品记录；已售出数量不受影响。</div>':
  field("transferProductName","成品名称",m.name,{required:true})+
  num("transferSalePrice","拟售单价（元，可填0）",m.suggestedPrice??0,{min:0,step:"any",required:true}))+
