@@ -62,6 +62,6 @@ root.addEventListener("click",async e=>{
   if(action==="continue")window.HandMaterialAssist?.apply();
   toast("请搜索并确认具体库存物料，核对成本后再保存");
   status("");
- }catch(err){status(err.message||String(err))}
+ }catch(err){window.FormFocus?.handle?.(err,root);status(err.message||String(err))}
 });
 })();
