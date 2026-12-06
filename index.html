@@ -199,6 +199,16 @@
 #editor [data-strand-preview]{padding:8px 0;line-height:1.7}
 #editor #strand-conversion-preview{margin:10px 0}
 @media(max-width:420px){#editor .strand-mini-grid{grid-template-columns:1fr}}
+</style><style id="hand-cost-float-v75">
+.modal .hand-cost-float{flex-shrink:0;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:9px 14px;border-top:1px solid #b9d3c1;background:#edf6ee;box-shadow:0 -5px 14px #183c2412;color:#285443;font-size:12px}
+.hand-cost-float .hand-float-total{display:flex;align-items:center;gap:10px;flex:1;min-width:140px}
+.hand-cost-float .hand-float-total strong{font-size:19px;font-variant-numeric:tabular-nums}
+.hand-cost-float .hand-float-note{font-size:11px;color:#617468}
+.hand-cost-float .hand-float-error{color:#b32d2d}
+.hand-cost-float .btn{padding:6px 10px;white-space:nowrap}
+#editor [name="overheadAmount"]:disabled{opacity:.65}
+#editor .field[hidden]{display:none}
+@media(max-width:430px){.modal .hand-cost-float{gap:3px 8px;padding:7px 12px}.hand-cost-float .hand-float-total strong{font-size:18px}.hand-cost-float .hand-float-note{flex:1 1 160px}}
 </style></head>
 <body>
 <div id="app" class="shell"></div><div id="modal-root"></div><div id="toast-root"></div>
@@ -943,7 +953,7 @@ function tsvClean(x){const z=String(x??'').replace(/[\t\r\n]+/g,' ').replace(/\s
 function sheet(headers,rows){return [headers,...rows].map(row=>row.map(tsvClean).join('\t')).join('\r\n')}
 function makeTsv(section='all'){
  const m=()=>sheet(['类别','物料类型','名称','品类','珠子大类','硬度区分','形状/珠型','规格/卡数','克重g','品相瑕疵','当前库存','单位','单位成本元','来源','日期','盲盒批次','福利珠','市场参考元每克','自主定价元','摆摊建议售价（元/颗）','散珠行情价（元/颗）','备注','库存来源','旧货类别','旧货等级','保色分类','参考售价元/斤','参考售价元/包','参考售价元/颗/个'],state.materials.map(x=>[kindName[x.kind],x.kind==='bead'?(BEAD_PURCHASE_LABEL[beadPurchaseTypeOf(x)]||'未标注'):'' ,x.name,x.subtype,x.beadGroup||'',x.hardness||'',x.shape||'',x.spec,x.weight,x.flaw,x.qty,x.unit,x.kind==='tool'?x.totalPrice:x.historicalCostUnknown?'历史成本不详':x.unitCost,x.source,x.purchaseDate,x.batchId||'',x.isWelfare?'是':'否',x.marketGram,x.suggestedPrice,x.stallRange||'',x.looseMarketPrice||'',x.notes,x.legacyStock?'历史遗留库存':'现在新购',x.legacyGroup||'',x.legacyGrade||'',x.legacyColorClass||'',x.legacyPriceJin??'',x.legacyPriceBag??'',x.legacyPricePiece??'']));
- const prod=()=>sheet(['类别','成品名称','入库总数量','现货数量','进价/完整单位成本元','物料成本','手工费','摊位费','工具折旧','售价元','预计单件收益','毛利率%','拿货渠道','容易找到同款','备注','配方明细'],state.products.map(x=>{const c=x.cost||{},price=n(x.price),cost=n(c.unit??x.buyPrice);return [x.type==='hand'?'自制手作':'外购成品（非手作）',x.name,x.producedQty,x.stock,cost,c.material,c.labor,c.stall,c.tool,price,x.cost?.unknownMaterialCost?'成本不详':round(price-cost,2),x.cost?.unknownMaterialCost?'无法计算':price?round((price-cost)/price*100,2):0,x.source,x.sameOnline?'是':'否',x.notes,(x.components||[]).map(y=>y.manual===true?('手填：'+y.name+' x '+y.qty+(y.unit||'')+' × '+money(y.unitCost)+'/单位'):(byId(state.materials,y.id)?.name||'历史物料')+' x '+y.qty).join('；')] }));
+ const prod=()=>sheet(['类别','成品名称','入库总数量','现货数量','进价/完整单位成本元','物料成本','手工费','经营费用类型','出摊费/店铺运营费','工具折旧','外购实际成本价（选填）','售价元','预计单件收益','毛利率%','拿货渠道','容易找到同款','备注','配方明细'],state.products.map(x=>{const c=x.cost||{},price=n(x.price),cost=n(c.unit??x.buyPrice);return [x.type==='hand'?'自制手作':'外购成品（非手作）',x.name,x.producedQty,x.stock,cost,c.material,c.labor,x.overheadKind||'inherit',c.stall,c.tool,x.extraPurchaseCost??'',price,x.cost?.unknownMaterialCost?'成本不详':round(price-cost,2),x.cost?.unknownMaterialCost?'无法计算':price?round((price-cost)/price*100,2):0,x.source,x.sameOnline?'是':'否',x.notes,(x.components||[]).map(y=>y.manual===true?('手填：'+y.name+' x '+y.qty+(y.unit||'')+' × '+money(y.unitCost)+'/单位'):(byId(state.materials,y.id)?.name||'历史物料')+' x '+y.qty).join('；')] }));
  const sal=()=>sheet(['日期','类别','名称','售出数量','实际成交单价元','售出单位成本元','销售额元','扣成本后收益元','其中手工费元','备注'],state.sales.map(x=>[x.date,x.type==='hand'?'自制手作':'外购成品（非手作）',x.name,x.qty,x.price,x.cost,round(n(x.price)*n(x.qty),2),x.costUnknown?'历史成本不详':round((n(x.price)-n(x.cost))*n(x.qty),2),round(n(x.labor)*n(x.qty),2),x.notes]));
  const market=()=>sheet(['品类','市场参考克价元每克','平台克价元每克','更新日期'],state.markets.map(x=>[x.category,x.gramPrice,x.platformPrice,x.updatedAt]));
  const blind=()=>sheet(['盲盒名称','整盒总价元','总颗数','优选珠颗数','福利珠颗数','购买渠道','日期','备注'],state.batches.map(x=>[x.title,x.totalCost,x.totalQty,x.premiumQty,x.welfareQty,x.source,x.date,x.notes]));
