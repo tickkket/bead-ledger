@@ -1,4 +1,4 @@
-/* v76: move intact purchased strands between materials and sellable products.
+/* v77: move intact purchased items between materials and sellable products.
  * Transfers are not purchases or sales. Every movement preserves unit cost,
  * images, source lineage and a durable audit record. Handmade compositions are excluded.
  */
@@ -8,15 +8,22 @@ let busy=false;
 const whole=x=>Number.isSafeInteger(Number(x))&&Number(x)>0?Number(x):null;
 const mat=id=>state.materials.find(m=>m.id===id);
 const prod=id=>state.products.find(p=>p.id===id);
-const canToProduct=m=>!!m&&!m.legacyStock&&m.kind==="bead"&&m.unit==="串"&&Number.isFinite(Number(m.qty))&&Number(m.qty)>=1&&!m.historicalCostUnknown;
+const keyword=/时来运转|時來運轉|挂件|掛件/;
+const countUnits=new Set(["串","个","件","颗","粒","枚","片","对","双","条","只","套","组","根"]);
+const keywordCandidate=m=>!!m&&keyword.test(String(m.name||""));
+const eligible=m=>!!m&&!m.legacyStock&&["bead","metal","supply"].includes(m.kind)&&countUnits.has(m.unit)&&
+ Number.isFinite(Number(m.qty))&&Number(m.qty)>=1&&!m.historicalCostUnknown&&
+ Number.isFinite(Number(m.unitCost))&&Number(m.unitCost)>=0;
+const canToProduct=m=>eligible(m)&&(m.kind==="bead"&&m.unit==="串"||keywordCandidate(m));
+const isFullyTransferred=m=>isTransferLinkedMaterial(m)&&Number(m.qty)<=0;
 const canToMaterial=p=>!!p&&p.type==="out"&&Number.isInteger(Number(p.stock))&&Number(p.stock)>0&&Number.isFinite(Number(p.buyPrice))&&!p.cost?.unknownMaterialCost;
 const linkedProduct=m=>m&&(prod(m.linkedProductId)||prod(m.sourceProductId))||null;
 const linkedMaterial=p=>p&&mat(p.linkedMaterialId)||null;
 const isTransferLinkedMaterial=m=>!!(m&&(m.linkedProductId||m.sourceProductId));
 const isTransferLinkedProduct=p=>!!(p&&p.linkedMaterialId);
-function qtyCheck(value,available){
+function qtyCheck(value,available,unit="件"){
  const q=whole(value);
- if(q===null||q>Number(available))throw Error("请填写本次切换的整串数量（正整数，不得超过现有库存 "+Number(available)+" 串）");
+ if(q===null||q>Number(available))throw Error("请填写本次切换数量（正整数，不得超过现有库存 "+Number(available)+" "+unit+"）");
  return q;
 }
 function moneyCost(x){return Number.isFinite(Number(x))?round(Number(x),8):NaN}
@@ -25,7 +32,7 @@ function transferLog(direction,material,product,qty,unitCost,origin){
  state.inventoryTransfers=Array.isArray(state.inventoryTransfers)?state.inventoryTransfers:[];
  state.inventoryTransfers.push({id:uid(),date:new Date().toISOString(),direction,
   qty,materialId:material.id,productId:product.id,materialName:material.name,productName:product.name,
-  unitCost,reference:origin||"",note:direction==="material-to-product"?"整串物料转成可售成品":"未售成品转回整串物料"});
+  unitCost,unit:material.unit||"串",reference:origin||"",note:direction==="material-to-product"?"物料转成可售成品":"未售成品转回物料"});
 }
 async function transact(fn){
  if(busy||window.StrandSplit?.isBusy?.())throw Error("另一个库存转换正在保存，请先完成");
@@ -34,41 +41,63 @@ async function transact(fn){
  catch(err){state=snapshot;throw err}
  finally{busy=false}
 }
-async function toProduct(id,number,options={}){
- const m=mat(id);
- if(!canToProduct(m))throw Error("只有未拆开、库存大于0的整串珠子物料才能作为成品上架");
- const qty=qtyCheck(number,m.qty),cost=moneyCost(m.unitCost);
+function moveToProduct(id,number,options={}){
+ const original=mat(id);
+ if(!canToProduct(original))throw Error("只能把尚有库存、成本明确的完整素串或「时来运转／挂件」物料转成成品");
+ const qty=qtyCheck(number,original.qty,original.unit),cost=moneyCost(original.unitCost);
  if(!Number.isFinite(cost)||cost<0)throw Error("原进价无效，不能转换");
- const result=await transact(()=>{
-  const original=mat(id),old=linkedProduct(original);
-  if((original.linkedProductId||original.sourceProductId)&&(!old||old.type!=="out"))
-   throw Error("关联的原始成品记录不存在，不能另建新批次，请先检查台账");
-  if(old){
-   if(old.linkedMaterialId!==original.id)throw Error("库存来源不一致，不能合并成品");
-   if(!sameCost(moneyCost(old.buyPrice),cost))throw Error("成品与整串成本不一致，不能合并");
-   old.stock=round(Number(old.stock)+qty,6);
-   old.producedQty=round(Number(old.producedQty)+qty,6);
-  }else{
-   const name=String(options.name||original.name||"").trim();
-   const selling=Number(options.price);
-   if(!name)throw Error("请填写用于上架的成品名称");
-   if(!Number.isFinite(selling)||selling<0)throw Error("请输入有效的成品售价（可填0）");
-   const created={id:uid(),type:"out",name,usageStatus:"未用",price:selling,
-    buyPrice:cost,cost:{unit:cost,material:cost,labor:0,stall:0,tool:0},
-    producedQty:qty,stock:qty,source:original.source||"",notes:original.notes||"",
-    image:original.image||"",sameOnline:false,
-    linkedMaterialId:original.id,transferOrigin:"intact-strand",createdAt:new Date().toISOString(),
-    spec:original.spec||"",subtype:original.subtype||"",beadGroup:original.beadGroup||""
-   };
-   state.products.push(created);
-   original.linkedProductId=created.id;
-  }
-  original.qty=round(Number(original.qty)-qty,6);
-  const product=linkedProduct(original);
-  transferLog("material-to-product",original,product,qty,cost,original.source||"");
-  return {qty,material:original,product,cost};
+ const linked=linkedProduct(original);
+ if((original.linkedProductId||original.sourceProductId)&&(!linked||linked.type!=="out"))
+  throw Error("关联的原始成品记录不存在，不能另建重复批次");
+ let product=linked;
+ if(product){
+  if(product.linkedMaterialId!==original.id)throw Error("原库存来源不一致，不能合并成品");
+  if(!sameCost(moneyCost(product.buyPrice),cost))throw Error("成品与原库存成本不同，不能合并");
+  if((product.transferUnit||"串")!==original.unit)throw Error("关联成品与物料单位不一致，不能合并");
+  product.stock=round(Number(product.stock)+qty,6);
+  product.producedQty=round(Number(product.producedQty)+qty,6);
+ }else{
+  const name=String(options.name||original.name||"").trim();
+  const selling=options.price===undefined?Number(original.suggestedPrice||0):Number(options.price);
+  if(!name)throw Error("请填写用于销售的成品名称");
+  if(!Number.isFinite(selling)||selling<0)throw Error("请输入有效的成品售价（可填0）");
+  product={id:uid(),type:"out",name,usageStatus:"未用",price:selling,
+   buyPrice:cost,cost:{unit:cost,material:cost,labor:0,stall:0,tool:0},
+   producedQty:qty,stock:qty,source:original.source||"",notes:original.notes||"",
+   image:original.image||"",sameOnline:false,linkedMaterialId:original.id,
+   transferUnit:original.unit,transferOrigin:"original-material",
+   createdAt:new Date().toISOString(),spec:original.spec||"",
+   subtype:original.subtype||"",beadGroup:original.beadGroup||"",shape:original.shape||"",
+   purchaseType:original.purchaseType||""
+  };
+  state.products.push(product);
+  original.linkedProductId=product.id;
+ }
+ original.qty=round(Number(original.qty)-qty,6);
+ transferLog("material-to-product",original,product,qty,cost,original.source||"");
+ return {qty,material:original,product,cost};
+}
+async function toProduct(id,number,options={}){
+ if(!canToProduct(mat(id)))throw Error("请选择可以转换的完整素串或挂件库存");
+ return transact(()=>moveToProduct(id,number,options));
+}
+function suggestedCandidates(){
+ return state.materials.filter(m=>keywordCandidate(m)&&Number.isInteger(Number(m.qty))&&canToProduct(m));
+}
+async function convertSuggested(items){
+ if(!Array.isArray(items)||!items.length)throw Error("请至少勾选一条需要转成品的物料");
+ const unique=new Set();
+ const validated=items.map(x=>{
+  if(unique.has(x.id))throw Error("同一条物料不能重复转换");
+  unique.add(x.id);
+  const m=mat(x.id);
+  if(!keywordCandidate(m)||!canToProduct(m)||!Number.isInteger(Number(m.qty)))
+   throw Error("候选物料已发生变化，请重新核对");
+  const price=x.price===""||x.price===undefined?Number(m.suggestedPrice||0):Number(x.price);
+  if(!Number.isFinite(price)||price<0)throw Error("「"+m.name+"」的售价不正确");
+  return {id:m.id,qty:Number(m.qty),price};
  });
- return result;
+ return transact(()=>validated.map(x=>moveToProduct(x.id,x.qty,{price:x.price})));
 }
 async function toMaterial(id,number,options={}){
  const p=prod(id);
