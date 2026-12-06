@@ -136,5 +136,5 @@ document.addEventListener("input",event=>{
   if(box)box.textContent=preview(m,root.querySelector('[name="convertStrands"]')?.value,root.querySelector('[name="convertBeads"]')?.value);
  }
 });
-window.StrandSplit={canSplit,miniHtml,openMaterial,saveMaterial,undoMaterial,convert,undo,preview,updateMini};
+window.StrandSplit={canSplit,miniHtml,openMaterial,saveMaterial,undoMaterial,convert,undo,preview,updateMini,isBusy:()=>busy};
 })();
