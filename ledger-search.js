@@ -16,7 +16,7 @@ function scheduleAutofillGuard(){
 }
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function entries(){
- return state.materials.map(item=>({kind:"material",item:item})).concat(state.products.map(item=>({kind:"product",item:item})));
+ return state.materials.filter(item=>!item.legacyStock&&!(Number(item.qty)<=0&&(item.linkedProductId||item.sourceProductId))).map(item=>({kind:"material",item:item})).concat(state.products.map(item=>({kind:"product",item:item})));
 }
 function find(query){
  if(isGatewayUrl(query))return [];
