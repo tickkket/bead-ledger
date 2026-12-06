@@ -160,6 +160,16 @@ async function saveToMaterial(){
  await window.LedgerDrafts?.completed?.();closeModal();ui.tab="materials";render();
  toast("已将 "+result.qty+" 串转回物料，原采购单价保持 "+money(result.cost)+"/串");
 }
+function historyHtml(){
+ const records=Array.isArray(state.inventoryTransfers)?state.inventoryTransfers:[];
+ if(!records.length)return "";
+ return '<details class="panel" style="padding:12px;margin-bottom:10px"><summary>整串物料 / 可售成品切换记录（'+records.length+'笔）</summary>'+
+ '<div class="list" style="margin-top:10px">'+records.slice(-30).reverse().map(t=>
+ '<div class="item"><div class="item-body"><strong>'+esc(t.direction==="material-to-product"?"物料 → 可售成品":"可售成品 → 物料")+'</strong>'+
+ '<div class="meta">'+esc(t.materialName||"")+" / "+esc(t.productName||"")+' · '+fmt(t.qty)+'串 · 原成本 '+money(t.unitCost)+'/串</div>'+
+ '<div class="meta">'+esc(new Date(t.date).toLocaleString("zh-CN"))+'</div></div></div>'
+ ).join("")+'</div></details>';
+}
 window.IntactStrandTransfer={canToProduct,canToMaterial,isTransferLinkedMaterial,isTransferLinkedProduct,
- toProduct,toMaterial,openToProduct,openToMaterial,saveToProduct,saveToMaterial,isBusy:()=>busy};
+ toProduct,toMaterial,openToProduct,openToMaterial,saveToProduct,saveToMaterial,historyHtml,isBusy:()=>busy};
 })();
