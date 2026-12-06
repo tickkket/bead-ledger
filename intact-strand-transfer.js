@@ -102,13 +102,14 @@ async function convertSuggested(items){
 async function toMaterial(id,number,options={}){
  const p=prod(id);
  if(!canToMaterial(p))throw Error("只能把尚未售出的外购成品转成素串物料；已售件数不能退回");
- const qty=qtyCheck(number,p.stock),cost=moneyCost(p.buyPrice);
+ const qty=qtyCheck(number,p.stock,p.transferUnit||"件"),cost=moneyCost(p.buyPrice);
  const result=await transact(()=>{
   const product=prod(id);
   let m=linkedMaterial(product);
   if(product.linkedMaterialId&&!m)throw Error("关联的原始物料记录不存在，不能重新生成重复库存");
   if(m){
-   if(m.unit!=="串"||m.kind!=="bead")throw Error("关联物料不是按串管理，无法安全转回");
+   if(!["bead","metal","supply"].includes(m.kind)||!countUnits.has(m.unit))throw Error("关联物料的单位不支持完整库存转换");
+   if(p.transferUnit&&m.unit!==p.transferUnit)throw Error("关联物料的计量单位已改变，请先核对来源");
    if(!sameCost(moneyCost(m.unitCost),cost))throw Error("成品与物料采购成本不一致，不能转回");
    m.qty=round(Number(m.qty)+qty,6);
   }else{
@@ -117,11 +118,12 @@ async function toMaterial(id,number,options={}){
    const subtype=String(options.subtype||name).trim();
    const hardness=String(options.hardness||"");
    if(!name||!subtype)throw Error("请填写物料名称和珠子品类");
+   if(!countUnits.has(options.unit||p.transferUnit||"串"))throw Error("请选择按个、颗或串等单件计数的库存单位");
    if(!STONE_CLASS_NAMES.includes(beadGroup))throw Error("请选择正确的珠子大类");
    if(isHardnessGroup(beadGroup)&&!HARDNESS_VALUES.has(hardness))throw Error("晶石或玉石需要选择高硬度或低硬度");
    m={id:uid(),kind:"bead",name,usageStatus:"未用",beadGroup,subtype,
     hardness:isHardnessGroup(beadGroup)?hardness:"",shape:options.shape||"",
-    purchaseType:"strand",unit:"串",qty,initialQty:qty,unitCost:cost,
+    purchaseType:"strand",unit:options.unit||p.transferUnit||"串",qty,initialQty:qty,unitCost:cost,
     source:product.source||"",purchaseDate:today(),spec:product.spec||"",
     image:product.image||"",notes:product.notes||"",weight:0,
     grade:"普通",flaw:"",marketGram:0,suggestedPrice:0,
@@ -140,31 +142,32 @@ async function toMaterial(id,number,options={}){
  return result;
 }
 function openToProduct(id){
- const m=mat(id);if(!canToProduct(m)){toast("请选择库存按串管理的完整素串");return}
+ const m=mat(id);if(!canToProduct(m)){toast("请选择完整素串或名称带「时来运转／挂件」的物料");return}
  const linked=linkedProduct(m);
  const body='<input name="transferId" type="hidden" value="'+attr(id)+'">'+
- '<div class="info">从整串物料转为外购可售成品。原进货成本 '+money(m.unitCost)+'/串，现有 '+fmt(m.qty)+' 串；本次转出多少串，物料库存就减少多少串。</div>'+
- num("transferQty","本次上架几串",1,{min:1,step:1})+
+ '<div class="info">从物料库存转为外购可售成品。原进货成本 '+money(m.unitCost)+'/'+esc(m.unit)+'，现有 '+fmt(m.qty)+' '+esc(m.unit)+'；本次转出多少，物料库存就减少多少。转完后从物料列表隐藏，历史记录仍保留。</div>'+
+ num("transferQty","本次上架数量（"+m.unit+"）",m.qty,{min:1,step:1})+
  (linked?'<div class="info">将转回关联成品「'+esc(linked.name)+'」，售价沿用原成品记录；已售出数量不受影响。</div>':
  field("transferProductName","成品名称",m.name,{required:true})+
  num("transferSalePrice","拟售单价（元，可填0）",m.suggestedPrice??0,{min:0,step:"any",required:true}))+
  '<div class="hint">这是库存位置的转换，不会新增采购成本，也不会当作销售。未售完的成品可切回物料后再拆串 DIY。</div>';
- openModal("整串物料 → 可售成品",body,"save-transfer-to-product","确认转为成品");
+ openModal("物料 → 可售成品",body,"save-transfer-to-product","确认转为成品");
 }
 function openToMaterial(id){
  const p=prod(id);if(!canToMaterial(p)){toast("请选择有未售出库存的外购成品");return}
  const linked=linkedMaterial(p);
  const group=inferStoneClass(p.name);
  const body='<input name="transferId" type="hidden" value="'+attr(id)+'">'+
- '<div class="info">仅转移未售出的整串。当前成品现货 '+fmt(p.stock)+' 件，原进价 '+money(p.buyPrice)+'/件。每转回1件，就成为1串物料，可再使用「拆串转颗」。</div>'+
- num("transferQty","本次转回几串",1,{min:1,step:1})+
+ '<div class="info">只转移尚未售出的现货。当前成品 '+fmt(p.stock)+' 件，原进价 '+money(p.buyPrice)+'/件。原材料计量单位：'+esc(linked?.unit||p.transferUnit||'串')+'。转回后可以作为物料使用；整串仍可继续「拆串转颗」。</div>'+
+ num("transferQty","本次转回件数",p.stock,{min:1,step:1})+
  (linked?'<div class="info">转回已有物料「'+esc(linked.name)+'」，无需重复录入。已售成品和成交记录不会改变。</div>':
- field("transferMaterialName","素串物料名称",p.name,{required:true})+
+ field("transferMaterialName","物料名称",p.name,{required:true})+
+ sel("transferUnit","库存单位",p.transferUnit||"串",[["串","串"],["个","个"],["颗","颗"],["件","件"],["枚","枚"],["条","条"],["对","对"],["片","片"],["只","只"]])+
  sel("transferBeadGroup","珠子大类",group,groupOpts)+
  field("transferSubtype","珠子品类",p.subtype||p.name,{required:true})+
  sel("transferHardness","硬度（晶石/玉石必选）","",[["","请选择"],["高硬度","高硬度"],["低硬度","低硬度"]]))+
  '<div class="hint">操作会将成品库存减少对应件数，并形成保留进价、图片和采购渠道的整串物料记录；可以随时再转回可售成品。</div>';
- openModal("外购成品 → 素串物料",body,"save-transfer-to-material","确认转为物料");
+ openModal("可售成品 → 物料",body,"save-transfer-to-material","确认转为物料");
 }
 async function saveToProduct(){
  const root=document.querySelector("#editor");if(!root)throw Error("转换表单未打开");
@@ -174,7 +177,7 @@ async function saveToProduct(){
   price:root.querySelector('[name="transferSalePrice"]')?.value};
  const result=await toProduct(id,qty,opts);
  await window.LedgerDrafts?.completed?.();closeModal();ui.tab="products";render();
- toast("已将 "+result.qty+" 串转成可售成品，采购成本保持 "+money(result.cost)+"/件");
+ toast("已将 "+result.qty+result.material.unit+"转成可售成品，采购成本保持 "+money(result.cost)+"/件");
 }
 async function saveToMaterial(){
  const root=document.querySelector("#editor");if(!root)throw Error("转换表单未打开");
@@ -182,12 +185,13 @@ async function saveToMaterial(){
  p=prod(id),existing=linkedMaterial(p);
  const opts=existing?{}:{
   name:root.querySelector('[name="transferMaterialName"]')?.value,
+  unit:root.querySelector('[name="transferUnit"]')?.value,
   beadGroup:root.querySelector('[name="transferBeadGroup"]')?.value,
   subtype:root.querySelector('[name="transferSubtype"]')?.value,
   hardness:root.querySelector('[name="transferHardness"]')?.value};
  const result=await toMaterial(id,qty,opts);
  await window.LedgerDrafts?.completed?.();closeModal();ui.tab="materials";render();
- toast("已将 "+result.qty+" 串转回物料，原采购单价保持 "+money(result.cost)+"/串");
+ toast("已将 "+result.qty+" 件转回物料（"+result.material.unit+"），原采购单价保持 "+money(result.cost)+"/"+result.material.unit);
 }
 function historyHtml(){
  const records=Array.isArray(state.inventoryTransfers)?state.inventoryTransfers:[];
@@ -195,7 +199,7 @@ function historyHtml(){
  return '<details class="panel" style="padding:12px;margin-bottom:10px"><summary>整串物料 / 可售成品切换记录（'+records.length+'笔）</summary>'+
  '<div class="list" style="margin-top:10px">'+records.slice(-30).reverse().map(t=>
  '<div class="item"><div class="item-body"><strong>'+esc(t.direction==="material-to-product"?"物料 → 可售成品":"可售成品 → 物料")+'</strong>'+
- '<div class="meta">'+esc(t.materialName||"")+" / "+esc(t.productName||"")+' · '+fmt(t.qty)+'串 · 原成本 '+money(t.unitCost)+'/串</div>'+
+ '<div class="meta">'+esc(t.materialName||"")+" / "+esc(t.productName||"") +' · '+fmt(t.qty)+esc(t.unit||'串')+' · 原成本 '+money(t.unitCost)+'/'+esc(t.unit||'串')+'</div>'+
  '<div class="meta">'+esc(new Date(t.date).toLocaleString("zh-CN"))+'</div></div></div>'
  ).join("")+'</div></details>';
 }
