@@ -383,7 +383,7 @@ q("local-daily").addEventListener("change",async e=>{
 q("local-daily").addEventListener("click",e=>{
  const b=e.target.closest("[data-batch]");if(!b)return;
  const action=b.dataset.batch;
- if(action==="save"){saveBatchIntake().catch(err=>q("local-status").textContent=err.message);return}
+ if(action==="save"){saveBatchIntake().catch(err=>{window.FormFocus?.handle?.(err,document.getElementById("local-daily"));q("local-status").textContent=err.message});return}
  const row=b.closest("[data-purchase-row]"),index=row?.dataset.purchaseRow;
  if(action==="remove"){row?.remove();delete batchImages[index];return}
  if(action==="clear"){delete batchImages[index];const pic=row?.querySelector('[data-batch-preview]');if(pic){pic.src="";pic.style.display="none";}return}
@@ -422,7 +422,7 @@ q("local-daily").addEventListener("click",e=>{
   return;
  }
  if(a==="remove-image"){imageData="";if(q("daily-image-file"))q("daily-image-file").value="";if(q("daily-image-camera"))q("daily-image-camera").value="";if(q("daily-image-preview")){q("daily-image-preview").src="";q("daily-image-preview").style.display="none";}q("daily-image-status").textContent="图片已移除";return;}if(a==="clear"){imageData="";draft=null;q("daily-description").value="";q("daily-preview").style.display="none";return}
- Promise.resolve().then(a==="preview"?preview:save).catch(err=>q("local-status").textContent="无法完成："+err.message);
+ Promise.resolve().then(a==="preview"?preview:save).catch(err=>{if(a==="save")window.FormFocus?.handle?.(err,document.getElementById("local-daily"));q("local-status").textContent="无法完成："+err.message});
 });
 // AI is a proposal only. It reuses the existing editable confirmation forms;
 // no stock, prices, or sales are changed until the user confirms saving.
