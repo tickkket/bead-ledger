@@ -336,7 +336,7 @@ function chooseCategory(){
  if(!items.length){say("先在物料库录入珠子，或者直接输入品类。");return}
  $("local-kind").value=items[0];say("已选第一种已录入珠子，可从输入框下拉或搜索修改。");
 }
-async function run(task){if(busy)return;busy=true;shade.querySelectorAll("[data-local]").forEach(x=>x.disabled=true);try{await task()}catch(e){say(e.message||String(e),true)}finally{busy=false;shade.querySelectorAll("[data-local]").forEach(x=>x.disabled=false)}}
+async function run(task){if(busy)return;busy=true;shade.querySelectorAll("[data-local]").forEach(x=>x.disabled=true);try{await task()}catch(e){window.FormFocus?.handle?.(e,shade);say(e.message||String(e),true)}finally{busy=false;shade.querySelectorAll("[data-local]").forEach(x=>x.disabled=false)}}
 function setOcrPhoto(data){
  photoFile=data;
  const img=$("local-photo-preview");
