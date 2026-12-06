@@ -193,6 +193,41 @@ async function saveToMaterial(){
  await window.LedgerDrafts?.completed?.();closeModal();ui.tab="materials";render();
  toast("已将 "+result.qty+" 件转回物料（"+result.material.unit+"），原采购单价保持 "+money(result.cost)+"/"+result.material.unit);
 }
+function pendingNamedItems(){
+ return state.materials.filter(m=>keywordCandidate(m)&&Number(m.qty)>=1&&!m.legacyStock);
+}
+function namedCount(){return suggestedCandidates().length;}
+function openSuggested(){
+ const candidates=pendingNamedItems();
+ if(!candidates.length){toast("目前没有需要整理的时来运转或挂件物料");return}
+ const body='<div class="info">找到 '+candidates.length+' 条名称含「时来运转」或「挂件」的物料。勾选确认后，将其当前整笔可用库存移动到「外购可售成品」。原采购记录仍保留在账本中，转完库存的物料不再占用物料列表。请取消勾选你仍想留作DIY配件的项目。</div>'+
+ '<div class="sellable-review">'+candidates.map(m=>{
+  const ok=canToProduct(m)&&Number.isInteger(Number(m.qty));
+  const linked=linkedProduct(m);
+  const suggested=linked?Number(linked.price||0):Number(m.suggestedPrice||0);
+  return '<div class="sellable-review-row" data-sellable-row>'+
+   '<label class="sellable-review-head"><input type="checkbox" data-sellable-id="'+attr(m.id)+'" '+(ok?'checked':'disabled')+'>'+
+   imgTag(m.image,"物料")+'<span><strong>'+esc(m.name)+'</strong><small>现有 '+fmt(m.qty)+' '+esc(m.unit||'单位')+' · 采购单价 '+money(m.unitCost)+'</small>'+
+   '<small>'+esc(m.spec||"")+(linked?' · 已有对应成品，将并入原批次':'')+'</small></span></label>'+
+   (ok?'<label class="sellable-review-price">拟售单价（元） <input type="number" class="input" data-sellable-price min="0" step="any" value="'+attr(suggested)+'" '+(linked?'disabled':'')+'></label>':
+   '<div class="warning">该记录无法直接转换（可能是成本未确认、计量单位不适合或库存数量非整数）。请先单独核对。</div>')+
+   '</div>';
+ }).join('')+'</div>'+
+ '<p class="hint">每个勾选项目将按原库存单位转成对应件数，不自动拆珠，不新增采购成本，也不会修改已售出的成品。全部成功后才保存；任何一条不符合要求则全部不转换。</p>';
+ openModal("整理时来运转 / 挂件为成品",body,"save-sellable-suggestions","确认所选物料转成品");
+}
+async function saveSuggested(){
+ const form=document.querySelector("#editor");if(!form)throw Error("整理表单未打开");
+ const items=[...form.querySelectorAll("[data-sellable-id]:checked")].map(input=>{
+  const row=input.closest("[data-sellable-row]");
+  return {id:input.dataset.sellableId,price:row?.querySelector("[data-sellable-price]")?.value??""};
+ });
+ if(!items.length)throw Error("请至少勾选一条要转成品的记录");
+ const result=await convertSuggested(items);
+ await window.LedgerDrafts?.completed?.();
+ closeModal();ui.tab="products";render();
+ toast("已将 "+result.length+" 条物料转为可售成品。原进价、图片和来源不变，转出的物料不再显示在库存列表。");
+}
 function historyHtml(){
  const records=Array.isArray(state.inventoryTransfers)?state.inventoryTransfers:[];
  if(!records.length)return "";
@@ -204,5 +239,5 @@ function historyHtml(){
  ).join("")+'</div></details>';
 }
 window.IntactStrandTransfer={canToProduct,canToMaterial,isTransferLinkedMaterial,isTransferLinkedProduct,
- toProduct,toMaterial,openToProduct,openToMaterial,saveToProduct,saveToMaterial,historyHtml,isBusy:()=>busy};
+ toProduct,toMaterial,convertSuggested,suggestedCandidates,pendingNamedItems,namedCount,isFullyTransferred,openSuggested,saveSuggested,openToProduct,openToMaterial,saveToProduct,saveToMaterial,historyHtml,isBusy:()=>busy};
 })();
