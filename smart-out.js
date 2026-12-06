@@ -147,7 +147,7 @@ async function save(){
   await commit(()=>state.products.push(...items),"外购成品已批量入库");
   if(items.every(x=>state.products.some(y=>x.id===y.id))){$("#out-list").innerHTML="";$("#out-lines").value="";photos={};try{localStorage.removeItem(OUT_DRAFT_KEY)}catch(e){}await clearPhotoDraft();say("已保存 "+items.length+" 款")}
   else say("保存未完成，记录仍保留在当前页面",true);
- }catch(e){say(e.message||String(e),true)}finally{busy=false}
+ }catch(e){window.FormFocus?.handle?.(e,root);say(e.message||String(e),true)}finally{busy=false}
 }
 root.addEventListener("change",async e=>{const x=e.target.closest("[data-out-photo]");if(!x||!x.files?.[0])return;const id=x.dataset.outPhoto;try{const src=await shrinkImage(x.files[0]);await edit(id,src)}catch(err){say(err.message,true)}finally{x.value=""}});
 root.addEventListener("click",async e=>{
