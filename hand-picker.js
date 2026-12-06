@@ -40,7 +40,7 @@ function rating(m,query){
  return overlap>=.65?Math.round(overlap*60):0;
 }
 function candidates(query,kind,group){
- let list=materials().filter(m=>(!kind||m.kind===kind)&&(!group||category(m)===group||m.beadGroup===group||m.accessoryGroup===group||m.subtype===group));
+ let list=materials().filter(m=>!(Number(m.qty)<=0&&(m.linkedProductId||m.sourceProductId))&&(!kind||m.kind===kind)&&(!group||category(m)===group||m.beadGroup===group||m.accessoryGroup===group||m.subtype===group));
  const q=text(query).trim();
  if(q)list=list.map(m=>({m,score:rating(m,q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||Number(b.m.qty>0)-Number(a.m.qty>0)||text(a.m.name).localeCompare(text(b.m.name),"zh")).map(x=>x.m);
  else list.sort((a,b)=>Number(b.qty>0)-Number(a.qty>0)||text(a.name).localeCompare(text(b.name),"zh"));
