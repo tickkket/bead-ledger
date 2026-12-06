@@ -1,6 +1,6 @@
 /* Offline app shell; ledger records are stored in IndexedDB, not in this cache. */
-const CACHE="bead-stall-ledger-pwa-v74";
-const FILES=["./","./index.html","./pwa.js","./release-check.html","./ai-assistant.js","./hand-material.js","./hand-picker.js","./entry-drafts.js","./metal-accessories.js","./legacy-clearance.js","./blind-edit.js","./blind-allocation.js","./blind-ai-workflow.js","./daily-intake.js","./ai-enhance.js","./smart-hand.js","./smart-out.js","./ledger-search.js","./photo-access.js","./photo-editor.js","./bead-conversion.js","./strand-split.js","./manifest.webmanifest",
+const CACHE="bead-stall-ledger-pwa-v75";
+const FILES=["./","./index.html","./pwa.js","./release-check.html","./ai-assistant.js","./hand-material.js","./hand-picker.js","./entry-drafts.js","./form-validation.js","./metal-accessories.js","./legacy-clearance.js","./blind-edit.js","./blind-allocation.js","./blind-ai-workflow.js","./daily-intake.js","./ai-enhance.js","./smart-hand.js","./smart-out.js","./ledger-search.js","./photo-access.js","./photo-editor.js","./bead-conversion.js","./strand-split.js","./manifest.webmanifest",
 "./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./icons/apple-touch-icon.png"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));
 self.addEventListener("activate",e=>e.waitUntil((async()=>{
