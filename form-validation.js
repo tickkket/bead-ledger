@@ -23,6 +23,7 @@ function first(scope,selectors){
 function sectionFor(el){return el?.closest?.(".field,.di-field,.di-full,.line-entry,[data-purchase-row],[data-out-row],[data-blind-row],[data-bom-row]")||el?.parentElement||el}
 function clear(scope=document){
  scope.querySelectorAll?.(".form-focus-invalid").forEach(node=>node.classList.remove("form-focus-invalid"));
+ scope.querySelectorAll?.(".form-focus-invalid-label").forEach(node=>node.classList.remove("form-focus-invalid-label"));
  scope.querySelectorAll?.(".form-focus-tip").forEach(node=>node.remove());
 }
 function focus(target,message,scope){
@@ -144,7 +145,7 @@ function fromMessage(error,root){
  for(const [re,selectors] of rules)if(re.test(msg)){
   control=first(row,selectors)||first(scope,selectors);if(control)break;
  }
- if(!control)control=first(row,[controls])||first(scope,[controls]);
+ if(!control&&/请|缺少|不正确|无效|不足|未完善|未填|未选择|确认|需要|必须|不能为空/.test(msg))control=first(row,[controls])||first(scope,[controls]);
  if(control)return focus(control,msg,scope);
  return false;
 }
