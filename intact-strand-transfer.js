@@ -8,7 +8,7 @@ let busy=false;
 const whole=x=>Number.isSafeInteger(Number(x))&&Number(x)>0?Number(x):null;
 const mat=id=>state.materials.find(m=>m.id===id);
 const prod=id=>state.products.find(p=>p.id===id);
-const canToProduct=m=>!!m&&!m.legacyStock&&m.kind==="bead"&&m.unit==="串"&&Number.isInteger(Number(m.qty))&&Number(m.qty)>0&&!m.historicalCostUnknown;
+const canToProduct=m=>!!m&&!m.legacyStock&&m.kind==="bead"&&m.unit==="串"&&Number.isFinite(Number(m.qty))&&Number(m.qty)>=1&&!m.historicalCostUnknown;
 const canToMaterial=p=>!!p&&p.type==="out"&&Number.isInteger(Number(p.stock))&&Number(p.stock)>0&&Number.isFinite(Number(p.buyPrice))&&!p.cost?.unknownMaterialCost;
 const linkedProduct=m=>m&&(prod(m.linkedProductId)||prod(m.sourceProductId))||null;
 const linkedMaterial=p=>p&&mat(p.linkedMaterialId)||null;
