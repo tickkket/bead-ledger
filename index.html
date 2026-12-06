@@ -209,6 +209,14 @@
 #editor [name="overheadAmount"]:disabled{opacity:.65}
 #editor .field[hidden]{display:none}
 @media(max-width:430px){.modal .hand-cost-float{gap:3px 8px;padding:7px 12px}.hand-cost-float .hand-float-total strong{font-size:18px}.hand-cost-float .hand-float-note{flex:1 1 160px}}
+</style><style id="form-focus-v75">
+.form-focus-invalid{outline:2px solid #df4545!important;outline-offset:2px;border-radius:8px;animation:form-jolt-v75 .42s ease both}
+.form-focus-invalid label,.form-focus-invalid .line-title,.form-focus-invalid-label{color:#c82020!important;font-weight:700!important}
+.form-focus-invalid input,.form-focus-invalid select,.form-focus-invalid textarea{border-color:#dc4747!important;box-shadow:0 0 0 2px #e45c5c26!important}
+.form-focus-tip{color:#c82020;font-size:12px;font-weight:700;line-height:1.55;padding:5px 3px 3px}
+#local-sheet .form-focus-invalid{background:#fff5f5;padding:5px;border:1px solid #edb4b4}
+@keyframes form-jolt-v75{0%,100%{transform:translateX(0)}16%,48%,80%{transform:translateX(-4px)}32%,64%{transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){.form-focus-invalid{animation:none}}
 </style></head>
 <body>
 <div id="app" class="shell"></div><div id="modal-root"></div><div id="toast-root"></div>
@@ -985,7 +993,7 @@ async function shrinkImage(file){
  }finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url)}
 }
 function updatePreview(key){const el=document.querySelector('[data-preview="'+key+'"]');if(el){el.src=safeImage(ui.images[key])||svgThumb('图');el.style.display='block'}window.LedgerDrafts?.changed?.();if($('#blind-rows')&&(key==='batch'||key.startsWith('blind-')))saveBlindDraftNow(true)}
-function handleAction(action,btn){const id=btn.dataset.id;
+function handleAction(action,btn){const id=btn.dataset.id;if(action.startsWith('save-')&&window.FormFocus?.preflight?.(action,$('#editor'),ui)===false)return;
  switch(action){case 'open-smart-intake':{const entry=document.getElementById('local-assist');if(entry)entry.click();else toast('智能录入尚未加载，请刷新页面');break}
  case 'go-settings':{const go=()=>{closeModal();ui.tab='settings';ui.search='';render()};window.LedgerDrafts?.requestLeave?window.LedgerDrafts.requestLeave(go):go();break;}
  case 'new-material':materialForm();break;case 'new-tool':materialForm(null,'tool');break;case 'convert-strand':window.StrandSplit?.openMaterial?.(id);break;case 'undo-strand':window.StrandSplit?.undoMaterial?.(id);break;case 'save-strand-conversion':window.StrandSplit?.saveMaterial?.().catch(e=>toast(e.message||String(e)));break;
@@ -1023,13 +1031,13 @@ function handleAction(action,btn){const id=btn.dataset.id;
 case 'photo-paste':window.BeadPhotoAccess.clipboard(async data=>{const edited=await window.BeadPhotoEditor.open(data);if(edited){ui.images[btn.dataset.key]=edited;updatePreview(btn.dataset.key);toast('照片编辑完成')}}).catch(e=>toast(e.message));break;
  case 'photo-edit':{const src=ui.images[btn.dataset.key];if(!src){toast('请先添加一张照片');break}window.BeadPhotoEditor.open(src).then(edited=>{if(edited){ui.images[btn.dataset.key]=edited;updatePreview(btn.dataset.key);toast('编辑完成')}}).catch(e=>toast(e.message));break;}
 case 'clear-image':ui.images[btn.dataset.key]='';updatePreview(btn.dataset.key);break;
- case 'save-material':saveMaterial().catch(e=>toast(e.message));break;
- case 'save-blind':saveBlind().catch(e=>toast(e.message));break;case 'save-blind-edit':window.BlindEdit?.save()?.catch(e=>toast(e.message||String(e)));break;
- case 'save-batch':saveBatch().catch(e=>toast(e.message));break;
- case 'save-product':saveProduct().catch(e=>toast(e.message));break;
- case 'save-market':saveMarket().catch(e=>toast(e.message));break;
- case 'save-sale':saveSale().catch(e=>toast(e.message));break;
- case 'save-adjust':saveAdjust().catch(e=>toast(e.message));break;
+ case 'save-material':saveMaterial().catch(e=>{window.FormFocus?.handle?.(e,$('#editor'));toast(e.message)});break;
+ case 'save-blind':saveBlind().catch(e=>{window.FormFocus?.handle?.(e,$('#editor'));toast(e.message)});break;case 'save-blind-edit':window.BlindEdit?.save()?.catch(e=>toast(e.message||String(e)));break;
+ case 'save-batch':saveBatch().catch(e=>{window.FormFocus?.handle?.(e,$('#editor'));toast(e.message)});break;
+ case 'save-product':saveProduct().catch(e=>{window.FormFocus?.handle?.(e,$('#editor'));toast(e.message)});break;
+ case 'save-market':saveMarket().catch(e=>{window.FormFocus?.handle?.(e,$('#editor'));toast(e.message)});break;
+ case 'save-sale':saveSale().catch(e=>{window.FormFocus?.handle?.(e,$('#editor'));toast(e.message)});break;
+ case 'save-adjust':saveAdjust().catch(e=>{window.FormFocus?.handle?.(e,$('#editor'));toast(e.message)});break;
  case 'save-settings':saveSettings().catch(e=>toast(e.message));break;
  case 'save-restore':restoreBackup().catch(e=>toast(e.message));break;
  case 'delete-material':deleteMaterial(id);break;case 'delete-product':deleteProduct(id);break;case 'delete-sale':deleteSale(id);break;case 'delete-market':deleteMarket(id);break;
@@ -1051,4 +1059,4 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&ui.modal&&!
 window.addEventListener('scroll',()=>{try{sessionStorage.setItem('bead-ledger-scroll-'+ui.tab,String(Math.round(window.scrollY)))}catch(e){}},{passive:true});
 window.addEventListener('pagehide',()=>{try{localStorage.setItem('bead-ledger-last-tab',ui.tab);sessionStorage.setItem('bead-ledger-scroll-'+ui.tab,String(Math.round(window.scrollY)))}catch(e){}});
 (async()=>{await openStore();const xianyuMigration=await migrateXianyuPurchaseChannels();render();if(xianyuMigration.failed)toast('旧购买渠道未能更新，原记录已保留');requestAnimationFrame(()=>{try{const saved=Number(sessionStorage.getItem('bead-ledger-scroll-'+ui.tab)||0);if(Number.isFinite(saved)&&saved>0)window.scrollTo(0,saved)}catch(e){}});if(storageMode==='unavailable')toast('当前浏览器无法保存数据，请换用 Chrome / Edge，切勿直接记正式账')})();
-</script><script defer src="./hand-material.js"></script><script defer src="./hand-picker.js?v=75"></script><script defer src="./photo-editor.js?v=65"></script><script defer src="./photo-access.js"></script><script defer src="./ai-assistant.js?v=63"></script><script defer src="./bead-conversion.js"></script><script defer src="./strand-split.js?v=74"></script><script defer src="./metal-accessories.js?v=63"></script><script defer src="./legacy-clearance.js"></script><script defer src="./blind-edit.js?v=63"></script><script defer src="./daily-intake.js?v=63"></script><script defer src="./ai-enhance.js?v=62"></script><script defer src="./smart-hand.js"></script><script defer src="./smart-out.js"></script><script defer src="./ledger-search.js?v=62"></script><script defer src="./blind-allocation.js?v=65"></script><script defer src="./blind-ai-workflow.js?v=67"></script><script defer src="./entry-drafts.js?v=72"></script><script defer src="./pwa.js?v=72"></script></body></html>
+</script><script defer src="./hand-material.js"></script><script defer src="./hand-picker.js?v=75"></script><script defer src="./photo-editor.js?v=65"></script><script defer src="./photo-access.js"></script><script defer src="./ai-assistant.js?v=63"></script><script defer src="./bead-conversion.js"></script><script defer src="./strand-split.js?v=74"></script><script defer src="./metal-accessories.js?v=63"></script><script defer src="./legacy-clearance.js"></script><script defer src="./blind-edit.js?v=63"></script><script defer src="./daily-intake.js?v=63"></script><script defer src="./ai-enhance.js?v=62"></script><script defer src="./smart-hand.js"></script><script defer src="./smart-out.js"></script><script defer src="./ledger-search.js?v=62"></script><script defer src="./blind-allocation.js?v=65"></script><script defer src="./blind-ai-workflow.js?v=67"></script><script defer src="./entry-drafts.js?v=72"></script><script defer src="./form-validation.js?v=75"></script><script defer src="./pwa.js?v=72"></script></body></html>
