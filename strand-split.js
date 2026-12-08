@@ -20,7 +20,7 @@ function validate(m,strands,beads,confirmedUnit=false){
  return {count,pieces,total:round(count*Number(m.unitCost),8),unitCost:round(count*Number(m.unitCost)/pieces,8)};
 }
 function preview(m,strands,beads,confirmedUnit=false){
- try{const q=validate(m,strands,beads,confirmedUnit);return "转出 "+q.count+" 串（"+money(q.total)+"）→ 转入 "+q.pieces+" 颗，单颗成本 "+money(q.unitCost)+"；余 "+fmt(n(m.qty)-q.count)+" 串";}
+ try{const q=validate(m,strands,beads,confirmedUnit);return "转出 "+q.count+" "+m.unit+"（原记录单位，"+money(q.total)+"）→ 转入 "+q.pieces+" 颗，单颗成本 "+money(q.unitCost)+"；原记录余 "+fmt(n(m.qty)-q.count)+" "+m.unit;}
  catch(e){return e.message}
 }
 async function convert(id,strands,beads,confirmedUnit=false){
@@ -39,11 +39,11 @@ async function convert(id,strands,beads,confirmedUnit=false){
     weight:0,marketGram:0,actualValue:null,actualValueUnit:"",
     suggestedPrice:0,stallRange:"",onlineRange:"",looseMarketPrice:"",
     usageStatus:"未用",createdAt:date,
-    notes:[parent.notes,"由「"+parent.name+"」拆 "+q.count+" 串，实得 "+q.pieces+" 颗，原采购成本 "+money(q.total)+"；来源记录 "+parent.id].filter(Boolean).join("；")
+    notes:[parent.notes,"由「"+parent.name+"」拆 "+q.count+" "+parent.unit+"（每单位确认为一整串），实得 "+q.pieces+" 颗，原采购成本 "+money(q.total)+"；来源记录 "+parent.id].filter(Boolean).join("；")
   };
   state.materials.push(child);
   state.adjustments.push({id:uid(),materialId:parent.id,name:parent.name,before,after:parent.qty,
-    reason:"拆串转散珠："+q.count+"串→"+q.pieces+"颗，成本 "+money(q.total)+"，生成 "+child.id,date,conversionId});
+    reason:"拆串转散珠："+q.count+parent.unit+"→"+q.pieces+"颗，成本 "+money(q.total)+"，生成 "+child.id,date,conversionId});
   state.adjustments.push({id:uid(),materialId:child.id,name:child.name,before:0,after:q.pieces,
     reason:"由整串记录 "+parent.id+" 拆出，保留采购成本 "+money(q.total),date,conversionId});
   await persist();
@@ -57,14 +57,14 @@ async function undo(id){
  if(!child?.sourceStrandId||!parent||parent.unit!==(child.sourceStockUnit||"串"))throw Error("来源记录的库存单位不一致，不能自动撤销");
  if(n(child.qty)!==n(child.initialQty)||state.products.some(p=>p.components?.some(c=>c.id===id)))
   throw Error("散珠已被使用或库存发生变化，不能撤销此拆串操作");
- if(!confirm("撤销这笔拆串吗？散珠记录将删除，并把 "+child.convertedStrands+" 串归还原库存。"))return false;
+ if(!confirm("撤销这笔拆串吗？散珠记录将删除，并把 "+child.convertedStrands+" "+parent.unit+"归还原库存。"))return false;
  const backup=structuredClone(state);busy=true;
  try{
   const before=n(parent.qty),date=new Date().toISOString();
   parent.qty=round(before+n(child.convertedStrands),6);
   state.materials=state.materials.filter(m=>m.id!==id);
   state.adjustments.push({id:uid(),materialId:parent.id,name:parent.name,before,after:parent.qty,
-   reason:"撤销拆串 "+child.conversionId+"，恢复 "+child.convertedStrands+" 串",date,conversionId:child.conversionId});
+   reason:"撤销拆串 "+child.conversionId+"，恢复 "+child.convertedStrands+" "+parent.unit,date,conversionId:child.conversionId});
   await persist();return true;
  }catch(e){state=backup;throw e}
  finally{busy=false}
