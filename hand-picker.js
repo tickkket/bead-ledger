@@ -40,7 +40,9 @@ function rating(m,query){
  return overlap>=.65?Math.round(overlap*60):0;
 }
 function candidates(query,kind,group){
- let list=materials().filter(m=>!(Number(m.qty)<=0&&(m.linkedProductId||m.sourceProductId))&&(!kind||m.kind===kind)&&(!group||category(m)===group||m.beadGroup===group||m.accessoryGroup===group||m.subtype===group));
+ // Only usable stock belongs in a new material-selection search. Historical,
+ // fully split strand sources remain accessible by ID in saved formulas.
+ let list=materials().filter(m=>!m.legacyStock&&Number(m.qty)>0&&(!kind||m.kind===kind)&&(!group||category(m)===group||m.beadGroup===group||m.accessoryGroup===group||m.subtype===group));
  const q=text(query).trim();
  if(q)list=list.map(m=>({m,score:rating(m,q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||Number(b.m.qty>0)-Number(a.m.qty>0)||text(a.m.name).localeCompare(text(b.m.name),"zh")).map(x=>x.m);
  else list.sort((a,b)=>Number(b.qty>0)-Number(a.qty>0)||text(a.name).localeCompare(text(b.name),"zh"));
@@ -65,7 +67,9 @@ function details(m){
 function selectedHtml(id){
  const m=materials().find(x=>x.id===id);
  if(!m)return '<div class="hand-picker-unselected">尚未选择具体库存物料，请先查找并确认批次</div>';
- return '<div class="hand-picker-picked">'+imageHtml(m)+'<div class="hand-picker-copy"><strong>'+safe(m.name)+'</strong>'+details(m)+'</div><span class="hand-picker-check">已选</span></div>';
+ return '<div class="hand-picker-picked">'+imageHtml(m)+'<div class="hand-picker-copy"><strong>'+safe(m.name)+'</strong>'+details(m)+
+ (Number(m.qty)<=0?'<span class="hand-picker-detail" style="color:#b24f33">这条是已用完的来源记录。新成品请改选有库存的散珠。</span>':'')+
+ '</div><span class="hand-picker-check">'+(Number(m.qty)<=0?'历史来源':'已选')+'</span></div>';
 }
 function itemHtml(m,selected){
  return '<button type="button" class="hand-picker-result'+(m.id===selected?' is-selected':'')+'" data-picker-choice="'+value(m.id)+'" aria-pressed="'+(m.id===selected?'true':'false')+'">'+
@@ -73,7 +77,7 @@ function itemHtml(m,selected){
 }
 function groupOptions(){
  const set=new Set();
- materials().forEach(m=>{const c=category(m);if(c)set.add(c);});
+ candidates("").forEach(m=>{const c=category(m);if(c)set.add(c);});
  return [...set].sort((a,b)=>a.localeCompare(b,"zh"));
 }
 
@@ -286,6 +290,7 @@ document.addEventListener("click",event=>{
   const id=el.dataset.pickerChoice;
   const m=materials().find(x=>x.id===id);if(!m)return;
   root.querySelector('[name="component"]').value=id;
+  root.dataset.pickerUnit=m.unit||'';
   root.querySelector("[data-picker-selected]").innerHTML=selectedHtml(id);
   window.StrandSplit?.updateMini?.(root);
   root.querySelector(".hand-picker-qty-label").textContent="每件用量（"+(m.unit||"库存单位")+"）";
