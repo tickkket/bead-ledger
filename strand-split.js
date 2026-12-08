@@ -4,9 +4,14 @@
 let busy=false;
 const whole=x=>Number.isSafeInteger(Number(x))&&Number(x)>0?Number(x):null;
 const sourceFor=id=>state.materials.find(m=>m.id===id);
-const canSplit=m=>!!m&&m.kind==="bead"&&m.unit==="串"&&Number(m.qty)>0&&!m.legacyStock;
-function validate(m,strands,beads){
- if(!canSplit(m))throw Error("请选择仍有整串库存的珠子物料");
+const isStrandMarked=m=>m?.purchaseType==="strand"||/素串|原料串/.test(String(m?.name||"")+" "+String(m?.notes||""));
+const needsUnitConfirmation=m=>!!m&&m.unit!=="串";
+const canSplit=m=>!!m&&["bead","metal","supply"].includes(m.kind)&&Number(m.qty)>=1&&!m.legacyStock&&
+ (m.unit==="串"||(m.kind==="bead"&&isStrandMarked(m)&&["个","件","条"].includes(m.unit)));
+function validate(m,strands,beads,confirmedUnit=false){
+ if(!canSplit(m))throw Error("请选择仍有可转换库存的整串物料");
+ if(needsUnitConfirmation(m)&&confirmedUnit!==true)
+  throw Error("该物料原来以「"+m.unit+"」记录；请先确认每1"+m.unit+"确实代表1整串，不要把散珠误拆为整串");
  const count=whole(strands),pieces=whole(beads);
  if(!count||count>Number(m.qty))throw Error("拆串数量必须是整数，且不得超过剩余 "+fmt(m.qty)+" 串");
  if(!pieces)throw Error("请输入实际拆出的可用珠子颗数，不能自动估算");
@@ -14,13 +19,13 @@ function validate(m,strands,beads){
  if(!Number.isFinite(Number(m.unitCost))||Number(m.unitCost)<0)throw Error("每串成本无效，请先核对原库存");
  return {count,pieces,total:round(count*Number(m.unitCost),8),unitCost:round(count*Number(m.unitCost)/pieces,8)};
 }
-function preview(m,strands,beads){
- try{const q=validate(m,strands,beads);return "转出 "+q.count+" 串（"+money(q.total)+"）→ 转入 "+q.pieces+" 颗，单颗成本 "+money(q.unitCost)+"；余 "+fmt(n(m.qty)-q.count)+" 串";}
+function preview(m,strands,beads,confirmedUnit=false){
+ try{const q=validate(m,strands,beads,confirmedUnit);return "转出 "+q.count+" 串（"+money(q.total)+"）→ 转入 "+q.pieces+" 颗，单颗成本 "+money(q.unitCost)+"；余 "+fmt(n(m.qty)-q.count)+" 串";}
  catch(e){return e.message}
 }
-async function convert(id,strands,beads){
+async function convert(id,strands,beads,confirmedUnit=false){
  if(busy)throw Error("上一笔转换尚未完成，请勿重复提交");
- const parent=sourceFor(id),q=validate(parent,strands,beads),backup=structuredClone(state);
+ const parent=sourceFor(id),q=validate(parent,strands,beads,confirmedUnit),backup=structuredClone(state);
  busy=true;
  try{
   const before=n(parent.qty),date=new Date().toISOString(),conversionId=uid();
@@ -29,7 +34,7 @@ async function convert(id,strands,beads){
     name:parent.name.replace(/(?:\(整串\)|（整串）)$/,"")+"（拆串散珠）",
     qty:q.pieces,initialQty:q.pieces,unitCost:q.unitCost,
     batchId:undefined,originBatchId:parent.batchId||"",
-    sourceStrandId:parent.id,conversionId,convertedStrands:q.count,convertedBeads:q.pieces,
+    sourceStrandId:parent.id,sourceStockUnit:parent.unit,conversionId,convertedStrands:q.count,convertedBeads:q.pieces,
     convertedCost:q.total,sourceUnitCost:n(parent.unitCost),
     weight:0,marketGram:0,actualValue:null,actualValueUnit:"",
     suggestedPrice:0,stallRange:"",onlineRange:"",looseMarketPrice:"",
@@ -49,7 +54,7 @@ async function convert(id,strands,beads){
 async function undo(id){
  if(busy)throw Error("有一笔转换正在进行");
  const child=sourceFor(id),parent=sourceFor(child?.sourceStrandId);
- if(!child?.sourceStrandId||!parent||parent.unit!=="串")throw Error("没有对应的原始整串库存，无法撤销");
+ if(!child?.sourceStrandId||!parent||parent.unit!==(child.sourceStockUnit||"串"))throw Error("来源记录的库存单位不一致，不能自动撤销");
  if(n(child.qty)!==n(child.initialQty)||state.products.some(p=>p.components?.some(c=>c.id===id)))
   throw Error("散珠已被使用或库存发生变化，不能撤销此拆串操作");
  if(!confirm("撤销这笔拆串吗？散珠记录将删除，并把 "+child.convertedStrands+" 串归还原库存。"))return false;
@@ -68,7 +73,8 @@ function miniHtml(m){
  if(!canSplit(m))return "";
  return '<div class="strand-mini" data-strand-mini>'+
  '<button type="button" class="btn small light" data-strand-toggle>已经拆串？转成散珠（颗）</button>'+
- '<div data-strand-fields hidden><p class="hint">原库存 '+fmt(m.qty)+' 串 · '+money(m.unitCost)+'/串。必须填写实际拆出的可用颗数，不会重复增加采购成本。</p>'+
+ '<div data-strand-fields hidden><p class="hint">原库存 '+fmt(m.qty)+' '+esc(m.unit)+' · '+money(m.unitCost)+'/'+esc(m.unit)+'。必须填写实际拆出的可用颗数，不会重复增加采购成本。</p>'+
+ (needsUnitConfirmation(m)?'<label class="check"><input type="checkbox" data-strand-unit-confirm> 我确认原记录的 1'+esc(m.unit)+' 实际就是 1整串（不是单颗珠子）</label>':'')+
  '<div class="strand-mini-grid"><label>本次拆开几串<input class="input" type="number" data-strand-strands min="1" max="'+attr(m.qty)+'" step="1" value="1"></label>'+
  '<label>实得多少颗可用珠子<input class="input" type="number" data-strand-beads min="1" step="1" placeholder="清点后填写"></label></div>'+
  '<div class="hint" data-strand-preview>未填写实际颗数</div>'+
@@ -77,7 +83,8 @@ function miniHtml(m){
 function openMaterial(id){
  const m=sourceFor(id);if(!canSplit(m)){toast("该物料没有可拆的整串库存");return}
  const body='<input type="hidden" name="sourceId" value="'+attr(id)+'">'+
- '<div class="info">'+esc(m.name)+' · '+fmt(m.qty)+' 串 · '+money(m.unitCost)+'/串。原记录、成本和来源都会保留。</div>'+
+ '<div class="info">'+esc(m.name)+' · '+fmt(m.qty)+' '+esc(m.unit)+' · '+money(m.unitCost)+'/'+esc(m.unit)+'。原记录、成本和来源都会保留。</div>'+
+ (needsUnitConfirmation(m)?'<label class="check"><input type="checkbox" name="convertConfirmUnit"> 我确认原来的 1'+esc(m.unit)+' 就是 1整串（不是单颗珠子）</label>':'')+
  num("convertStrands","本次拆开几串",1,{min:1,step:1})+
  num("convertBeads","实际拆出多少颗可用珠子","",{min:1,step:1})+
  '<div class="info" id="strand-conversion-preview">请填写实际颗数，再确认入库。</div>'+
@@ -87,7 +94,7 @@ function openMaterial(id){
 async function saveMaterial(){
  const root=document.querySelector("#editor"),id=root?.querySelector('[name="sourceId"]')?.value;
  if(!id)throw Error("原始整串库存不存在");
- const child=await convert(id,root.querySelector('[name="convertStrands"]')?.value,root.querySelector('[name="convertBeads"]')?.value);
+ const child=await convert(id,root.querySelector('[name="convertStrands"]')?.value,root.querySelector('[name="convertBeads"]')?.value,!!root.querySelector('[name="convertConfirmUnit"]')?.checked);
  await window.LedgerDrafts?.completed?.();
  closeModal();render();toast("拆串成功：新增 "+fmt(child.qty)+" 颗散珠，单颗成本 "+money(child.unitCost));
 }
@@ -102,13 +109,13 @@ function refreshMini(panel){
  const row=panel?.closest("[data-hand-picker]"),m=sourceFor(row?.querySelector('[name="component"]')?.value);
  const a=panel?.querySelector("[data-strand-strands]")?.value,b=panel?.querySelector("[data-strand-beads]")?.value;
  const label=panel?.querySelector("[data-strand-preview]");
- if(label)label.textContent=preview(m,a,b);
+ if(label)label.textContent=preview(m,a,b,!!panel.querySelector("[data-strand-unit-confirm]")?.checked);
 }
 async function convertInline(row,panel,button){
  const id=row.querySelector('[name="component"]')?.value,a=panel.querySelector("[data-strand-strands]")?.value,b=panel.querySelector("[data-strand-beads]")?.value;
  button.disabled=true;
  try{
-  const child=await convert(id,a,b);
+  const child=await convert(id,a,b,!!panel.querySelector("[data-strand-unit-confirm]")?.checked);
   row.querySelector('[name="component"]').value=child.id;
   row.querySelector(".hand-picker-qty-label").textContent="每件用量（颗）";
   row.dataset.pickerUnit="颗";
@@ -129,12 +136,12 @@ document.addEventListener("click",event=>{
  convertInline(row,panel,ok);
 });
 document.addEventListener("input",event=>{
- if(event.target.matches?.("[data-strand-strands],[data-strand-beads]"))refreshMini(event.target.closest("[data-strand-mini]"));
- if(event.target.matches?.("#editor [name='convertStrands'],#editor [name='convertBeads']")){
+ if(event.target.matches?.("[data-strand-strands],[data-strand-beads],[data-strand-unit-confirm]"))refreshMini(event.target.closest("[data-strand-mini]"));
+ if(event.target.matches?.("#editor [name='convertStrands'],#editor [name='convertBeads'],#editor [name='convertConfirmUnit']")){
   const root=document.querySelector("#editor"),m=sourceFor(root?.querySelector('[name="sourceId"]')?.value);
   const box=document.querySelector("#strand-conversion-preview");
-  if(box)box.textContent=preview(m,root.querySelector('[name="convertStrands"]')?.value,root.querySelector('[name="convertBeads"]')?.value);
+  if(box)box.textContent=preview(m,root.querySelector('[name="convertStrands"]')?.value,root.querySelector('[name="convertBeads"]')?.value,!!root.querySelector('[name="convertConfirmUnit"]')?.checked);
  }
 });
-window.StrandSplit={canSplit,miniHtml,openMaterial,saveMaterial,undoMaterial,convert,undo,preview,updateMini,isBusy:()=>busy};
+window.StrandSplit={canSplit,miniHtml,openMaterial,saveMaterial,undoMaterial,convert,undo,preview,updateMini,isBusy:()=>busy,needsUnitConfirmation};
 })();
