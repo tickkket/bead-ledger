@@ -7,7 +7,7 @@ const sourceFor=id=>state.materials.find(m=>m.id===id);
 const isStrandMarked=m=>m?.purchaseType==="strand"||/素串|原料串/.test(String(m?.name||"")+" "+String(m?.notes||""));
 const needsUnitConfirmation=m=>!!m&&m.unit!=="串";
 const canSplit=m=>!!m&&["bead","metal","supply"].includes(m.kind)&&Number(m.qty)>=1&&!m.legacyStock&&
- (m.unit==="串"||(m.kind==="bead"&&isStrandMarked(m)&&["个","件","条"].includes(m.unit)));
+ (m.unit==="串"||(isStrandMarked(m)&&["个","件","条"].includes(m.unit)));
 function validate(m,strands,beads,confirmedUnit=false){
  if(!canSplit(m))throw Error("请选择仍有可转换库存的整串物料");
  if(needsUnitConfirmation(m)&&confirmedUnit!==true)
@@ -70,7 +70,11 @@ async function undo(id){
  finally{busy=false}
 }
 function miniHtml(m){
- if(!canSplit(m))return "";
+ if(!canSplit(m)){
+  if(m&&Number(m.qty)>0&&isStrandMarked(m)&&m.unit!=="串")
+   return '<div class="hand-picker-unselected">这条标记为素串，但目前以「'+esc(m.unit||'未填单位')+'」计库存。请先核实：若整条确实代表完整手串，应在物料记录中核对并更正单位；系统不会直接按颗拆串。</div>';
+  return "";
+ }
  return '<div class="strand-mini" data-strand-mini>'+
  '<button type="button" class="btn small light" data-strand-toggle>已经拆串？转成散珠（颗）</button>'+
  '<div data-strand-fields hidden><p class="hint">原库存 '+fmt(m.qty)+' '+esc(m.unit)+' · '+money(m.unitCost)+'/'+esc(m.unit)+'。必须填写实际拆出的可用颗数，不会重复增加采购成本。</p>'+
