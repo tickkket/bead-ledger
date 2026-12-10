@@ -47,7 +47,7 @@ function form(id=null){
  if(s&&s.type!=="service")return saleForm(id);
  const content='<input type="hidden" name="id" value="'+A(id||"")+'"><div data-service-form>'+
  '<div class="form-grid">'+
- '<label class="field"><span>服务类型</span><select class="select" name="serviceKind">'+types.map(x=>'<option value="'+x[0]+'" '+(x[0==null?"":0]===s?.serviceKind?'selected':'')+'>'+E(x[1])+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>服务类型</span><select class="select" name="serviceKind">'+types.map(x=>'<option value="'+x[0]+'" '+(x[0]===s?.serviceKind?'selected':'')+'>'+E(x[1])+'</option>').join("")+'</select></label>'+
  '<label class="field"><span>手工费／穿线费（元，实际收款）</span><input class="input" name="serviceLabor" type="number" min="0" step="any" value="'+A(s?.laborFee??0)+'"></label></div>'+
  '<div class="flex" style="justify-content:space-between;margin-top:13px;align-items:center"><b>材料费（可不添加材料）</b><button class="btn small" type="button" data-service="add">＋ 添加材料</button></div>'+
  '<div class="hint">从库存选择会按数量扣除，并按原入库单价核算成本；材料售价单独填写。顾客自带材料可记0元。</div>'+
