@@ -45,7 +45,7 @@ function preview(){
 function form(id=null){
  const s=byId(state.sales,id),editing=!!s;
  if(s&&s.type!=="service")return saleForm(id);
- const content='<input type="hidden" name="id" value="'+A(id||"")+'"><div data-service-form>'+
+ const content='<input type="hidden" name="id" value="'+A(id||"")+'">'+(editing?'':'<div class="hand-picker-mode-tabs" style="margin-bottom:12px"><button class="btn small" type="button" data-action="new-sale">售出成品</button><button class="btn small primary" type="button" data-action="new-service-sale">加配件／穿手串服务</button></div>')+'<div data-service-form>'+
  '<div class="form-grid">'+
  '<label class="field"><span>服务类型</span><select class="select" name="serviceKind">'+types.map(x=>'<option value="'+x[0]+'" '+(x[0]===s?.serviceKind?'selected':'')+'>'+E(x[1])+'</option>').join("")+'</select></label>'+
  '<label class="field"><span>手工费／穿线费（元，实际收款）</span><input class="input" name="serviceLabor" type="number" min="0" step="any" value="'+A(s?.laborFee??0)+'"></label></div>'+
