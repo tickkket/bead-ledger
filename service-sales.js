@@ -8,20 +8,31 @@ const available=(m,old)=>Number(m.qty||0)+(old?.serviceItems||[]).filter(x=>x.id
 function nameFor(type){return types.find(x=>x[0]===type)?.[1]||"手作服务"}
 function entry(x={}){
  const manual=x.manual===true;
- const d=document.createElement("div");d.className="line-entry";d.dataset.serviceRow="";
+ const d=document.createElement("div");d.className="line-entry";d.dataset.serviceRow="";d.dataset.serviceMode=manual?"manual":"stock";
  d.style.margin="9px 0";
  d.innerHTML='<div class="flex" style="justify-content:space-between;align-items:center"><b>使用材料</b><button type="button" class="btn small danger" data-service="remove">移除</button></div>'+
  '<label class="check" style="margin:7px 0"><input type="checkbox" data-service-manual '+(manual?'checked':'')+'> 材料未录入库存／顾客自带</label>'+
  '<div data-service-stock '+(manual?'hidden':'')+'><input class="input" type="search" data-service-query placeholder="搜索物料名称、品类、规格" aria-label="搜索物料" style="margin-bottom:7px">'+
- '<select class="select" data-service-stock-id aria-label="选择具体库存物料"></select><div class="hint" data-service-stock-hint></div></div>'+
- '<div data-service-other '+(!manual?'hidden':'')+'><input class="input" data-service-name placeholder="材料名称，如客人自带珠子" value="'+A(manual?x.name||"":"")+'">'+
+ '<select class="select" data-service-stock-id aria-label="选择具体库存物料" '+(manual?'disabled':'')+'></select><div class="hint" data-service-stock-hint></div></div>'+
+ '<div data-service-other '+(!manual?'hidden':'')+'><div class="hint" style="margin:5px 0 8px">手动材料模式：无需选择库存物料，不会扣除库存。</div><input class="input" data-service-name placeholder="材料名称，如客人自带珠子" value="'+A(manual?x.name||"":"")+'">'+
  '<label class="field"><span>临时材料实际成本（元／单位，客人自带可填0）</span><input class="input" type="number" min="0" step="any" data-service-unit-cost value="'+A(manual?x.unitCost??0:"0")+'"></label></div>'+
  '<div class="form-grid" style="margin-top:8px"><label class="field"><span>使用数量</span><input class="input" data-service-qty type="number" min="0.0001" step="any" value="'+A(x.qty??1)+'"></label>'+
  '<label class="field"><span>本组材料收费合计（元）</span><input class="input" data-service-charge type="number" min="0" step="any" value="'+A(x.charge??0)+'"></label></div>';
  const select=d.querySelector("[data-service-stock-id]");
  select.dataset.selected=x.id||"";
  fill(d,"",x.id||"");
+ setMode(d,manual);
  return d;
+}
+function setMode(row,manual){
+ row.dataset.serviceMode=manual?"manual":"stock";
+ row.querySelector("[data-service-manual]").checked=manual;
+ row.querySelector("[data-service-stock]").hidden=manual;
+ row.querySelector("[data-service-other]").hidden=!manual;
+ const select=row.querySelector("[data-service-stock-id]");
+ const query=row.querySelector("[data-service-query]");
+ select.disabled=manual;query.disabled=manual;
+ if(manual){select.value="";select.dataset.selected="";}
 }
 function fill(row,query,selected=""){
  const select=row.querySelector("[data-service-stock-id]"),hint=row.querySelector("[data-service-stock-hint]");
@@ -68,7 +79,7 @@ function read(){
  if(rawLabor===""||!Number.isFinite(labor)||labor<0)throw Error("请填写有效的手工费（可为0）");
  const rows=[...root.querySelectorAll("[data-service-row]")],used=new Map(),list=[];
  for(const [i,row] of rows.entries()){
-  const manual=row.querySelector("[data-service-manual]").checked;
+  const manual=row.dataset.serviceMode==="manual"||row.querySelector("[data-service-manual]").checked;
   const rawQty=row.querySelector("[data-service-qty]").value,qty=Number(rawQty);
   const rawCharge=row.querySelector("[data-service-charge]").value,charge=Number(rawCharge);
   if(rawQty===""||!Number.isFinite(qty)||qty<=0||rawCharge===""||!Number.isFinite(charge)||charge<0)throw Error("第"+(i+1)+"组的数量或材料收费不正确");
@@ -122,13 +133,15 @@ document.addEventListener("input",e=>{
  if(row&&e.target.matches("[data-service-query]"))fill(row,e.target.value);
  if(e.target.closest?.("[data-service-form]"))preview();
 });
+document.addEventListener("click",e=>{
+ if(!e.target.matches?.("[data-service-manual]"))return;
+ const row=e.target.closest("[data-service-row]");
+ if(row)setMode(row,e.target.checked);
+});
 document.addEventListener("change",e=>{
  const row=e.target.closest?.("[data-service-row]");
  if(!row)return;
- if(e.target.matches("[data-service-manual]")){
-  row.querySelector("[data-service-stock]").hidden=e.target.checked;
-  row.querySelector("[data-service-other]").hidden=!e.target.checked;
- }
+ if(e.target.matches("[data-service-manual]"))setMode(row,e.target.checked);
  preview();
 });
 window.ServiceSales={form,save,remove,preview};
