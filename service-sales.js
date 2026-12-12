@@ -15,7 +15,7 @@ function entry(x={}){
  '<div data-service-stock '+(manual?'hidden':'')+'><input class="input" type="search" data-service-query placeholder="搜索物料名称、品类、规格" aria-label="搜索物料" style="margin-bottom:7px">'+
  '<select class="select" data-service-stock-id aria-label="选择具体库存物料" '+(manual?'disabled':'')+'></select><div class="hint" data-service-stock-hint></div></div>'+
  '<div data-service-other '+(!manual?'hidden':'')+'><div class="hint" style="margin:5px 0 8px">手动材料模式：无需选择库存物料，不会扣除库存。</div><input class="input" data-service-name placeholder="材料名称，如客人自带珠子" value="'+A(manual?x.name||"":"")+'">'+
- '<label class="field"><span>临时材料实际成本（元／单位，客人自带可填0）</span><input class="input" type="number" min="0" step="any" data-service-unit-cost value="'+A(manual?x.unitCost??0:"0")+'"></label></div>'+
+ '<label class="field"><span>本组材料实际总成本（元，不乘数量；顾客自带填0）</span><input class="input" type="number" min="0" step="any" data-service-total-cost value="'+A(manual?(x.totalCost??Number(x.unitCost||0)*Number(x.qty||1)):0)+'"></label></div>'+
  '<div class="form-grid" style="margin-top:8px"><label class="field"><span>使用数量</span><input class="input" data-service-qty type="number" min="0.0001" step="any" value="'+A(x.qty??1)+'"></label>'+
  '<label class="field"><span>本组材料收费合计（元）</span><input class="input" data-service-charge type="number" min="0" step="any" value="'+A(x.charge??0)+'"></label></div>';
  const select=d.querySelector("[data-service-stock-id]");
@@ -51,7 +51,21 @@ function preview(){
  const rows=[...editor.querySelectorAll("[data-service-row]")];
  const material=rows.reduce((s,r)=>s+(Number(r.querySelector("[data-service-charge]").value)||0),0);
  const labor=Number(editor.querySelector("[name=serviceLabor]").value)||0;
- editor.querySelector("[data-service-total]").textContent="材料费 "+money(material)+" ＋ 手工费 "+money(labor)+" ＝ 本单实收 "+money(material+labor);
+ const old=byId(state.sales,editor.querySelector("[name=id]")?.value);
+ let cost=0,unknown=false;
+ for(const r of rows){
+  const qty=Number(r.querySelector("[data-service-qty]").value)||0;
+  if(r.dataset.serviceMode==="manual"||r.querySelector("[data-service-manual]").checked){
+   cost+=Number(r.querySelector("[data-service-total-cost]").value)||0;
+  }else{
+   const m=byId(state.materials,r.querySelector("[data-service-stock-id]").value);
+   if(m){cost+=qty*Number(m.unitCost||0);unknown=unknown||!!m.historicalCostUnknown;}
+   else if(old)unknown=true;
+  }
+ }
+ const total=material+labor;
+ editor.querySelector("[data-service-total]").innerHTML="材料收费 "+money(material)+" ＋ 手工费 "+money(labor)+" ＝ <b>实际收款 "+money(total)+"</b><br>材料实际总成本 "+(unknown?"含待确认物料":money(cost))+"<br><b>"+(unknown?"预计收益：有成本待确认":"预计收益 "+money(total-cost))+"</b>";
+
 }
 function form(id=null){
  const s=byId(state.sales,id),editing=!!s;
@@ -61,7 +75,7 @@ function form(id=null){
  '<label class="field"><span>服务类型</span><select class="select" name="serviceKind">'+types.map(x=>'<option value="'+x[0]+'" '+(x[0]===s?.serviceKind?'selected':'')+'>'+E(x[1])+'</option>').join("")+'</select></label>'+
  '<label class="field"><span>手工费／穿线费（元，实际收款）</span><input class="input" name="serviceLabor" type="number" min="0" step="any" value="'+A(s?.laborFee??0)+'"></label></div>'+
  '<div class="flex" style="justify-content:space-between;margin-top:13px;align-items:center"><b>材料费（可不添加材料）</b><button class="btn small" type="button" data-service="add">＋ 添加材料</button></div>'+
- '<div class="hint">从库存选择会按数量扣除，并按原入库单价核算成本；材料售价单独填写。顾客自带材料可记0元。</div>'+
+ '<div class="hint">“材料收费”是向顾客收取的钱；“实际总成本”是你进货花的钱。手填材料的总成本不再乘数量；从库存选择才按入库单价×使用数量计算。顾客自带填0。</div>'+
  '<div data-service-rows></div><div class="info" style="margin-top:12px;font-weight:700" data-service-total></div>'+
  '<div class="form-grid" style="margin-top:12px">'+
  '<label class="field"><span>服务日期</span><input class="input" type="date" name="date" value="'+A(s?.date||today())+'"></label>'+
@@ -84,10 +98,10 @@ function read(){
   const rawCharge=row.querySelector("[data-service-charge]").value,charge=Number(rawCharge);
   if(rawQty===""||!Number.isFinite(qty)||qty<=0||rawCharge===""||!Number.isFinite(charge)||charge<0)throw Error("第"+(i+1)+"组的数量或材料收费不正确");
   if(manual){
-   const name=row.querySelector("[data-service-name]").value.trim(),rawCost=row.querySelector("[data-service-unit-cost]").value,unitCost=Number(rawCost);
+   const name=row.querySelector("[data-service-name]").value.trim(),rawCost=row.querySelector("[data-service-total-cost]").value,totalCost=Number(rawCost);
    if(!name)throw Error("第"+(i+1)+"组请填写材料名称");
-   if(rawCost===""||!Number.isFinite(unitCost)||unitCost<0)throw Error("第"+(i+1)+"组临时材料成本不正确");
-   list.push({manual:true,name,qty,charge,unitCost});
+   if(rawCost===""||!Number.isFinite(totalCost)||totalCost<0)throw Error("第"+(i+1)+"组材料总成本不正确");
+   list.push({manual:true,name,qty,charge,totalCost,unitCost:round(totalCost/qty,8)});
   }else{
    const mid=row.querySelector("[data-service-stock-id]").value,m=byId(state.materials,mid);
    if(!m||m.legacyStock||m.kind==="tool")throw Error("第"+(i+1)+"组请选择具体库存材料");
@@ -97,7 +111,7 @@ function read(){
   }
  }
  for(const [mid,qty] of used){const m=byId(state.materials,mid);if(qty>available(m,old)+1e-8)throw Error("「"+m.name+"」剩余库存不足，最多可用 "+fmt(available(m,old))+" "+m.unit)}
- const materialsFee=list.reduce((a,x)=>a+x.charge,0),cost=list.reduce((a,x)=>a+x.qty*x.unitCost,0);
+ const materialsFee=list.reduce((a,x)=>a+x.charge,0),cost=list.reduce((a,x)=>a+(x.manual?Number(x.totalCost||0):x.qty*x.unitCost),0);
  if(!list.length&&labor===0)throw Error("材料费和手工费不能全部为空或0");
  return {id:id||uid(),productId:null,type:"service",serviceKind:type,name:nameFor(type),qty:1,price:round(materialsFee+labor,4),
   cost:round(cost,4),costUnknown:list.some(x=>x.costUnknown),labor:0,laborFee:round(labor,4),materialsRevenue:round(materialsFee,4),
