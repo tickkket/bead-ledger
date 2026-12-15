@@ -116,6 +116,28 @@ function valRow(row,name){return String(byName(row,name)?.value??"").trim()}
 function fromMessage(error,root){
  const msg=String(error?.message||error||"请完善信息");
  const scope=root||document.querySelector("#editor")||document.querySelector("#local-sheet")||document;
+ if(error?.inventoryIssue){
+  const materialId=error.materialId;
+  const matched=[...scope.querySelectorAll('#bom-rows [data-bom-row]')].filter(row=>
+   row.querySelector('[name="materialMode"]')?.value!=="manual"&&row.querySelector('[name="component"]')?.value===materialId);
+  if(matched.length){
+   clear(scope);
+   matched.forEach((row,index)=>{
+    row.classList.add("form-focus-invalid");
+    const tip=document.createElement("div");
+    tip.className="form-focus-tip";tip.setAttribute("role","alert");
+    tip.textContent=(index===0?"⚠ "+msg:"⚠ 同一库存物料也在本行使用，请检查累计用量");
+    row.appendChild(tip);
+   });
+   const firstRow=matched[0],target=firstRow.querySelector('[data-picker-selected]')||firstRow.querySelector('[data-picker-toggle]')||firstRow.querySelector('[name="used"]');
+   // Focus the entire relevant recipe line instead of the hidden material ID input.
+   try{firstRow.scrollIntoView({behavior:"smooth",block:"center"})}catch{}
+   if(target?.matches?.("button,input,select,textarea"))try{target.focus({preventScroll:true})}catch{}
+   try{navigator.vibrate?.([75,55,95])}catch{}
+   return true;
+  }
+ }
+
  const m=msg.match(/第\s*(\d+)\s*(?:条|行|款|颗)/);
  let row=scope;
  if(m){
