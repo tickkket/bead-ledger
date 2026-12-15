@@ -118,7 +118,8 @@ function fromMessage(error,root){
  const scope=root||document.querySelector("#editor")||document.querySelector("#local-sheet")||document;
  if(error?.inventoryIssue){
   const materialId=error.materialId;
-  const matched=[...scope.querySelectorAll('#bom-rows [data-bom-row]')].filter(row=>
+  const matched=[...scope.querySelectorAll('#bom-rows [data-bom-row]')].filter((row,index)=>
+   error.specMismatch?error.rowPositions?.includes(index+1):
    row.querySelector('[name="materialMode"]')?.value!=="manual"&&row.querySelector('[name="component"]')?.value===materialId);
   if(matched.length){
    clear(scope);
