@@ -790,6 +790,7 @@ function handCostOptions(root){
 }
 function previewCost(){
  const root=$('#editor');if(!root||v(root,'type')!=='hand')return;
+ ui.handInventoryError=null;
  const detail=$('#cost-preview'),float=$('#hand-cost-float'),p=byId(state.products,v(root,'id'));
  let components=[],incomplete=false,warning='';
  try{components=getBom(root)}catch(e){
@@ -825,8 +826,11 @@ function previewCost(){
    '<div class="sub">外购实际成本价只有填写后才会额外计入；已算入物料成本的支出不要重复填写。</div>';
  }catch(e){
   const msg=e.message||String(e);
-  if(float)float.innerHTML='<span class="hand-float-note hand-float-error">成本待完善：'+esc(msg)+'</span><button type="button" data-action="jump-cost-detail" class="btn small">查看详情</button>';
-  if(detail)detail.innerHTML='<div class="muted tiny">'+esc(msg)+'</div>';
+  ui.handInventoryError=e?.inventoryIssue?e:null;
+  const action=ui.handInventoryError?'jump-hand-shortage':'jump-cost-detail';
+  const button=ui.handInventoryError?'定位缺料物料':'查看详情';
+  if(float)float.innerHTML='<span class="hand-float-note hand-float-error">成本待完善：'+esc(msg)+'</span><button type="button" data-action="'+action+'" class="btn small">'+button+'</button>';
+  if(detail)detail.innerHTML='<div class="warning">'+esc(msg)+'</div>'+(ui.handInventoryError?'<button type="button" data-action="jump-hand-shortage" class="btn small primary">定位到配方行</button>':'');
  }
 }
 function getBom(root){const arr=[];for(const row of root.querySelectorAll('[data-bom-row]')){const id=v(row,'component'),qty=nv(row,'used');required(qty>0,'物料用量必须大于0');if(v(row,'materialMode')==='manual'){const name=v(row,'manualName').trim(),unit=v(row,'manualUnit').trim(),raw=inputVal(row,'manualUnitCost').trim(),unitCost=Number(raw);required(name,'请填写未录入物料的名称');required(unit,'请填写未录入物料的计量单位');required(raw!==''&&Number.isFinite(unitCost)&&unitCost>=0,'请填写有效的手填物料单位成本');arr.push({manual:true,name,unit,unitCost:round(unitCost,8),qty});continue;}required(id,'请为每行选择具体库存物料');required(qty>0,'物料用量必须大于0');const m=byId(state.materials,id);required(m,'选中的物料已不存在');const hinted=row.querySelector('.hint')?.textContent||'';const inferredUnit=hinted.includes('口述：')?hinted.match(/口述：[^\n]*?\s(?:\d+(?:\.\d+)?|待填)\s*(颗|粒|个|枚|片|件|米|厘米|串|套|包|克|毫升|根|条|对|双)/)?.[1]:'';const spokenUnit=row.dataset?.pickerUnit||inferredUnit||'';if(spokenUnit){const pieceUnits=new Set(['颗','粒','个','枚','片','件']);const equivalent=m.unit===spokenUnit||(pieceUnits.has(m.unit)&&pieceUnits.has(spokenUnit));required(equivalent,`「${m.name}」库存以${m.unit}计，但描述按${spokenUnit}使用；请先核对库存单位，避免扣错。`)}const found=arr.find(x=>x.id===id);if(found)found.qty=round(found.qty+qty,6);else arr.push({id,qty})}return arr}
@@ -1040,7 +1044,7 @@ function handleAction(action,btn){const id=btn.dataset.id;if(action.startsWith('
  case 'new-product-hand':productForm(null,'hand');break;case 'new-product-out':productForm(null,'out');break;case 'edit-product':productForm(id);break;
  case 'new-sale':saleForm();break;case 'new-service-sale':window.ServiceSales?.form();break;case 'sale-product':saleForm(null,id);break;case 'edit-sale':saleForm(id);break;
  case 'new-market':marketForm();break;case 'edit-market':marketForm(id);break;case 'adjust-stock':adjustStockForm(id);break;
- case 'jump-cost-detail':{const node=$('#cost-preview');if(node)node.scrollIntoView({behavior:'smooth',block:'center'});break;}case 'close-modal':{const leave=()=>{closeModal();render()};window.LedgerDrafts?.requestLeave?window.LedgerDrafts.requestLeave(leave):leave();break;}case 'draft-list':window.LedgerDrafts?.openList?.();break;case 'draft-save':window.LedgerDrafts?.saveNow?.(true).then(()=>toast('草稿已保存，可从草稿箱继续编辑')).catch(e=>toast('草稿保存失败：'+e.message));break;
+ case 'jump-cost-detail':{const node=$('#cost-preview');if(node)node.scrollIntoView({behavior:'smooth',block:'center'});break;}case 'jump-hand-shortage':{if(ui.handInventoryError)window.FormFocus?.handle?.(ui.handInventoryError,$('#editor'));break;}case 'close-modal':{const leave=()=>{closeModal();render()};window.LedgerDrafts?.requestLeave?window.LedgerDrafts.requestLeave(leave):leave();break;}case 'draft-list':window.LedgerDrafts?.openList?.();break;case 'draft-save':window.LedgerDrafts?.saveNow?.(true).then(()=>toast('草稿已保存，可从草稿箱继续编辑')).catch(e=>toast('草稿保存失败：'+e.message));break;
  case 'hand-parse':window.HandMaterialAssist?.apply();break;
   case 'hand-dictate':window.HandMaterialAssist?.dictate();break;
   case 'add-bom-row':ui.bomRows=window.HandMaterialPicker?.collectRows?.()||getBomLoose();ui.bomRows.push({id:'',qty:1});$('#bom-rows').innerHTML=ui.bomRows.map((b,i)=>bomRow(b,i)).join('');previewCost();break;
