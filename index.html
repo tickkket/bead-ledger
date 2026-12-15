@@ -592,20 +592,46 @@ function getOverheads(count,previous=null,toolIds=null,overheadKind='inherit',ov
  return {stallUnit,toolUnit,toolAlloc};
 }
 function calcProduct(components,count,laborMode,laborFixed,hours,previous=null,toolIds=null,overheadKind='inherit',overheadAmount=0,extraPurchaseCost=null){const qty=Math.max(1,n(count));let material=0,unknownMaterials=0;for(const c of components){if(c.manual===true){required(c.name&&c.unit,'手填物料缺少名称或单位');required(Number.isFinite(Number(c.unitCost))&&Number(c.unitCost)>=0,'手填物料成本不正确');material+=n(c.qty)*n(c.unitCost);continue;}const m=byId(state.materials,c.id);required(m,'配方中有已不存在的物料');required(m.kind!=='tool','工具请通过折旧分摊，不作为直接耗材');material+=n(c.qty)*n(m.unitCost);if(m.historicalCostUnknown)unknownMaterials++}const labor=laborMode==='hour'?n(hours)*n(state.settings.laborRate):n(laborFixed);const alloc=getOverheads(qty,previous,toolIds,overheadKind,overheadAmount);const extraPurchase=extraPurchaseCost===null?0:n(extraPurchaseCost);const unit=round(material+labor+alloc.stallUnit+alloc.toolUnit+extraPurchase,6);return {material:round(material,6),labor:round(labor,6),stall:round(alloc.stallUnit,6),operatingKind:overheadKind,extraPurchase:round(extraPurchase,6),tool:round(alloc.toolUnit,6),unit,unknownMaterialCost:unknownMaterials>0,unknownMaterialCount:unknownMaterials,toolAlloc:alloc.toolAlloc,settingsSnapshot:{...state.settings}}}
+function handmadeCardSize(text){
+ const m=String(text||'').match(/卡\s*(\d+(?:\.\d+)?|[零一二两三四五六七八九十]+)/);
+ if(!m)return null;
+ const raw=m[1];
+ if(/^\d/.test(raw))return Number(raw);
+ const dict={零:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+ if(raw==='十')return 10;
+ if(raw.includes('十')){const [a,b]=raw.split('十');return (a?dict[a]:1)*10+(b?dict[b]:0);}
+ return dict[raw]??null;
+}
 function inventoryCheck(components,qty,prior=null){
  const diffs=new Map(),needed=new Map(),returned=new Map();
  for(const c of components){if(c.manual===true)continue;const amount=n(c.qty)*qty;needed.set(c.id,(needed.get(c.id)||0)+amount);diffs.set(c.id,(diffs.get(c.id)||0)+amount)}
  if(prior)for(const c of prior.components||[]){if(c.manual===true)continue;const amount=n(c.qty)*n(prior.producedQty);returned.set(c.id,(returned.get(c.id)||0)+amount);diffs.set(c.id,(diffs.get(c.id)||0)-amount)}
+ const rows=Array.from(document.querySelectorAll('#bom-rows [data-bom-row]'));
+ for(const row of rows){
+  if(row.querySelector('[name="materialMode"]')?.value==='manual')continue;
+  const id=row.querySelector('[name="component"]')?.value||'';
+  if(!id)continue;
+  const m=byId(state.materials,id);
+  const wanted=handmadeCardSize(row.dataset.pickerTerm||row.querySelector('.hint')?.textContent||'');
+  const selected=handmadeCardSize([m?.spec,m?.name].filter(Boolean).join(' '));
+  if(wanted!==null&&selected!==null&&Math.abs(wanted-selected)>0.001){
+   const number=rows.indexOf(row)+1;
+   const error=new Error('配方第 '+number+' 行口述为卡'+wanted+'，但选中的「'+m.name+'」库存规格为卡'+selected+'。请改选正确批次，避免将不同卡数当成同一批材料。');
+   error.inventoryIssue=true;error.materialId=id;error.rowPositions=[number];error.specMismatch=true;throw error;
+  }
+ }
  for(const [id,delta] of diffs){
   const m=byId(state.materials,id);
   if(!m){const error=new Error('配方中有已删除的库存物料，请重新选择对应批次');error.materialId=id;error.inventoryIssue=true;throw error;}
   const current=n(m.qty),oldRestored=returned.get(id)||0,totalRequired=needed.get(id)||0,available=current+oldRestored,missing=round(Math.max(0,totalRequired-available),6);
   if(missing>0.0000001){
-   const rowPositions=Array.from(document.querySelectorAll('#bom-rows [data-bom-row]')).filter(row=>row.querySelector('[name="materialMode"]')?.value!=='manual'&&row.querySelector('[name="component"]')?.value===id).map(row=>Number(row.dataset.bomRow)+1).filter(Number.isFinite);
+   const matching=rows.filter(row=>row.querySelector('[name="materialMode"]')?.value!=='manual'&&row.querySelector('[name="component"]')?.value===id);
+   const rowPositions=matching.map(row=>rows.indexOf(row)+1);
+   const parts=matching.map(row=>'第'+(rows.indexOf(row)+1)+'行'+fmt(n(row.querySelector('[name="used"]')?.value)*qty)+(m.unit||'单位'));
    const unit=m.unit||'单位';
-   const locations=rowPositions.length?'；配方第 '+rowPositions.join('、')+' 行':'';
-   const explanation=oldRestored>0?'（另有旧配方返还 '+fmt(oldRestored)+' '+unit+'）':'';
-   const error=new Error('「'+m.name+'」库存不足：本次共需 '+fmt(totalRequired)+' '+unit+'，现有 '+fmt(current)+' '+unit+explanation+'，缺 '+fmt(missing)+' '+unit+locations+'。请核对制作件数、重复选料及所选库存批次。');
+   const breakdown=parts.length?'当前配方选择了同一库存记录：'+parts.join(' ＋ ')+' ＝ '+fmt(totalRequired)+unit+'。':'';
+   const explanation=oldRestored>0?'（编辑旧成品可返还 '+fmt(oldRestored)+unit+'）':'';
+   const error=new Error('「'+m.name+'」库存校验：'+breakdown+'当前只有 '+fmt(current)+unit+explanation+'，按目前选料会缺 '+fmt(missing)+unit+'。如果不是同一批次，请更换其中一行的库存记录。');
    error.materialId=id;error.inventoryIssue=true;error.shortage=missing;error.rowPositions=rowPositions;throw error;
   }
  }
