@@ -602,6 +602,27 @@ function handmadeCardSize(text){
  if(raw.includes('十')){const [a,b]=raw.split('十');return (a?dict[a]:1)*10+(b?dict[b]:0);}
  return dict[raw]??null;
 }
+function handCardWarnings(){
+ const rows=Array.from(document.querySelectorAll('#bom-rows [data-bom-row]'));
+ return rows.flatMap((row,index)=>{
+  if(row.querySelector('[name="materialMode"]')?.value==='manual')return [];
+  const mid=row.querySelector('[name="component"]')?.value||'';
+  const material=byId(state.materials,mid);
+  if(!material)return [];
+  const intended=handmadeCardSize(row.dataset.pickerTerm||row.querySelector('.hint')?.textContent||'');
+  const actual=handmadeCardSize([material.spec,material.name].filter(Boolean).join(' '));
+  if(intended===null||actual===null||Math.abs(intended-actual)<0.001||Math.abs(intended-actual)>1.001)return [];
+  return [{index:index+1,name:material.name,intended,actual}];
+ });
+}
+function refreshHandCardWarnings(){
+ const node=document.querySelector('#hand-card-warning');
+ if(!node)return;
+ const list=handCardWarnings();
+ node.hidden=!list.length;
+ const detail=node.querySelector('[data-card-warning-detail]');
+ if(detail)detail.textContent=list.map(item=>'第'+item.index+'行「'+item.name+'」：描述卡'+item.intended+'，库存卡'+item.actual).join('；');
+}
 function inventoryCheck(components,qty,prior=null){
  const diffs=new Map(),needed=new Map(),returned=new Map();
  for(const c of components){if(c.manual===true)continue;const amount=n(c.qty)*qty;needed.set(c.id,(needed.get(c.id)||0)+amount);diffs.set(c.id,(diffs.get(c.id)||0)+amount)}
@@ -614,7 +635,7 @@ function inventoryCheck(components,qty,prior=null){
   const m=byId(state.materials,id);
   const wanted=handmadeCardSize(row.dataset.pickerTerm||row.querySelector('.hint')?.textContent||'');
   const selected=handmadeCardSize([m?.spec,m?.name].filter(Boolean).join(' '));
-  if(wanted!==null&&selected!==null&&Math.abs(wanted-selected)>0.001){
+  if(wanted!==null&&selected!==null&&Math.abs(wanted-selected)>1.001){
    const number=rows.indexOf(row)+1;
    const error=new Error('配方第 '+number+' 行口述为卡'+wanted+'，但选中的「'+m.name+'」库存规格为卡'+selected+'。请改选正确批次，避免将不同卡数当成同一批材料。');
    error.inventoryIssue=true;error.materialId=id;error.rowPositions=[number];error.specMismatch=true;throw error;
@@ -796,7 +817,11 @@ function refreshCraftSize(){
 }
 function productForm(id=null,forced='hand'){const p=id?byId(state.products,id):null;const type=p?.type||forced;const sold=p?n(p.producedQty)-n(p.stock):0;const locked=type==='hand'&&sold>0;ui.images={main:p?.image||''};ui.bomRows=p?.components?.length?structuredClone(p.components):(type==='hand'?[{id:'',qty:1}]:[]);let body=`<input type="hidden" name="id" value="${attr(id||'')}"><input type="hidden" name="type" value="${type}"><div class="${type==='out'?'warning':'info'}" style="margin-bottom:12px">${type==='hand'?'自制手作：录入每件用料与制作数量，入库时自动扣除散珠／配件／耗材库存。':'外购成品，非手作。此身份不可更改，不得作为手工制作宣传。'}</div><div class="form-grid">${sel('usageStatus','使用状态（必选）',p?usageStatusOf(p):'',usageStatusOptions())}${field('name','成品名称',p?.name||'',{required:true,placeholder:'例：白水晶绕线手串'})}${num('price','售价（元）',p?.price??'',{required:true})}${num('producedQty','本批入库总件数',p?.producedQty??1,{min:p?.linkedMaterialId?0:1,step:1,required:true})}`;
  if(type==='hand'){
- body+=`${sel('craftType','作品类型（必选）',p?.craftType||'',[['','请选择手作类型'],...CRAFT_TYPES])}${field('craftSize','手围 / 链长 / 戒号',p?.craftSize||'',{placeholder:'按作品类型填写'})}${imageField('main','手作成品照片（可从相册选择或拍照）')}${sel('laborMode','手工费计算',p?.laborMode||'fixed',[['fixed','每件固定手工费'],['hour','每件工时 × 时薪']])}${num('laborFixed','每件固定手工费（元）',p?.laborFixed??0)}${num('hours','每件制作小时数',p?.hours??0.5)}${sel('overheadKind','每件经营费用类型',p?.overheadKind||'inherit',[['inherit','沿用设置里的摊位费分摊'],['none','本手作不计经营费'],['stall','出摊费'],['store','店铺运营费']])}${num('overheadAmount','每件分摊金额（元；选择出摊费或店铺运营费时填写）',p?.overheadAmount??'')}${field('extraPurchaseCost','外购实际成本价（元/件，可选填，额外计入）',p?.extraPurchaseCost??'',{type:'number',min:0,step:'any',wide:true,hint:'仅填写尚未计入库存物料成本的外购支出；已经记过的材料不要重复填写。'})}${field('notes','备注 / 做工说明',p?.notes||'',{type:'textarea',wide:true})}</div><hr class="hr"><div class="line-entry"><b>口头说明每件手作用了什么</b><div class="hint">如：用了6颗珍珠、2颗黄水晶、1个龙虾扣。只识别品类和用量，具体采购批次由你确认。</div><textarea class="textarea" name="materialNarrative" placeholder="用了6颗珍珠、2颗黄水晶、1个龙虾扣" ${locked?'disabled':''}>${esc(p?.materialNarrative||'')}</textarea><div class="actions" style="margin-top:8px"><button type="button" class="btn light" data-action="hand-dictate" ${locked?'disabled':''}>🎤 语音输入</button><button type="button" class="btn primary" data-action="hand-parse" ${locked?'disabled':''}>识别用料，推荐库存物料</button></div><div class="hint" id="hand-parse-status">先描述用料，再手动选择具体物料批次；未选中时不能正式保存。</div></div><div class="flex" style="justify-content:space-between"><b>每件成品使用的物料 · 搜索库存</b><button class="btn small" type="button" data-action="add-bom-row" ${locked?'disabled':''}>＋ 选择物料</button></div><div class="hint" style="margin:5px 0 9px">可以搜索库存并查看实拍照片；若物料还没录入，点击「物料未录入 · 手动填价」，填写名称、单位和单价。</div><div id="bom-rows">${ui.bomRows.map((x,i)=>bomRow(x,i,locked)).join('')}</div>${state.materials.some(m=>m.kind==='tool')?`<div class="line-entry"><div class="line-title">本批使用哪些工具参与折旧？（自动模式才生效）</div><div class="flex">${state.materials.filter(m=>m.kind==='tool').map(t=>`<label class="check"><input type="checkbox" name="toolId" value="${t.id}" ${(!p?.toolIds||p.toolIds.includes(t.id))?'checked':''} ${locked?'disabled':''}><span>${esc(t.name)} · 剩余摊销 ${fmt(Math.max(0,n(t.amortPieces)-n(t.amortUsed)))} 件</span></label>`).join('')}</div><div class="hint muted">默认全选。某件作品没有用到的工具请取消勾选，避免把不相关折旧算进去。</div></div>`:''}<div class="info">成本 = 每件物料用量成本 + 手工费 + 出摊费/店铺运营费（与全局摊费二选一）+ 工具折旧 + 可选外购实际成本价。未录入的物料可手动计价，只参与成品成本，不生成或扣减库存。</div><div id="cost-preview" class="panel" style="margin-top:12px;background:#f8faf7"></div>`;
+ body+=`${sel('craftType','作品类型（必选）',p?.craftType||'',[['','请选择手作类型'],...CRAFT_TYPES])}${field('craftSize','手围 / 链长 / 戒号',p?.craftSize||'',{placeholder:'按作品类型填写'})}${imageField('main','手作成品照片（可从相册选择或拍照）')}${sel('laborMode','手工费计算',p?.laborMode||'fixed',[['fixed','每件固定手工费'],['hour','每件工时 × 时薪']])}${num('laborFixed','每件固定手工费（元）',p?.laborFixed??0)}${num('hours','每件制作小时数',p?.hours??0.5)}${sel('overheadKind','每件经营费用类型',p?.overheadKind||'inherit',[['inherit','沿用设置里的摊位费分摊'],['none','本手作不计经营费'],['stall','出摊费'],['store','店铺运营费']])}${num('overheadAmount','每件分摊金额（元；选择出摊费或店铺运营费时填写）',p?.overheadAmount??'')}${field('extraPurchaseCost','外购实际成本价（元/件，可选填，额外计入）',p?.extraPurchaseCost??'',{type:'number',min:0,step:'any',wide:true,hint:'仅填写尚未计入库存物料成本的外购支出；已经记过的材料不要重复填写。'})}${field('notes','备注 / 做工说明',p?.notes||'',{type:'textarea',wide:true})}</div><hr class="hr"><div class="line-entry"><b>口头说明每件手作用了什么</b><div class="hint">如：用了6颗珍珠、2颗黄水晶、1个龙虾扣。只识别品类和用量，具体采购批次由你确认。</div><textarea class="textarea" name="materialNarrative" placeholder="用了6颗珍珠、2颗黄水晶、1个龙虾扣" ${locked?'disabled':''}>${esc(p?.materialNarrative||'')}</textarea><div class="actions" style="margin-top:8px"><button type="button" class="btn light" data-action="hand-dictate" ${locked?'disabled':''}>🎤 语音输入</button><button type="button" class="btn primary" data-action="hand-parse" ${locked?'disabled':''}>识别用料，推荐库存物料</button></div><div class="hint" id="hand-parse-status">先描述用料，再手动选择具体物料批次；未选中时不能正式保存。</div></div><div class="flex" style="justify-content:space-between"><b>每件成品使用的物料 · 搜索库存</b><button class="btn small" type="button" data-action="add-bom-row" ${locked?'disabled':''}>＋ 选择物料</button></div><div class="hint" style="margin:5px 0 9px">可以搜索库存并查看实拍照片；若物料还没录入，点击「物料未录入 · 手动填价」，填写名称、单位和单价。</div><div id="bom-rows">${ui.bomRows.map((x,i)=>bomRow(x,i,locked)).join('')}</div>${state.materials.some(m=>m.kind==='tool')?`<div class="line-entry"><div class="line-title">本批使用哪些工具参与折旧？（自动模式才生效）</div><div class="flex">${state.materials.filter(m=>m.kind==='tool').map(t=>`<label class="check"><input type="checkbox" name="toolId" value="${t.id}" ${(!p?.toolIds||p.toolIds.includes(t.id))?'checked':''} ${locked?'disabled':''}><span>${esc(t.name)} · 剩余摊销 ${fmt(Math.max(0,n(t.amortPieces)-n(t.amortUsed)))} 件</span></label>`).join('')}</div><div class="hint muted">默认全选。某件作品没有用到的工具请取消勾选，避免把不相关折旧算进去。</div></div>`:''}<div class="info">成本 = 每件物料用量成本 + 手工费 + 出摊费/店铺运营费（与全局摊费二选一）+ 工具折旧 + 可选外购实际成本价。未录入的物料可手动计价，只参与成品成本，不生成或扣减库存。</div><div id="hand-card-warning" class="warning" hidden style="margin-top:12px">
+ <strong>卡数接近但不完全一致，请核对：</strong><div data-card-warning-detail style="margin:6px 0"></div>
+ <label class="check"><input type="checkbox" name="handCardSkipOnce"> 本次录入不再提醒卡数差异（下次新建仍会提醒）</label>
+ <div class="hint">勾选后点击保存，将直接继续保存；不勾选时保存前再确认一次。真正库存不足或卡数差异较大仍会阻止扣库存。</div>
+ </div><div id="cost-preview" class="panel" style="margin-top:12px;background:#f8faf7"></div>`;
  if(locked)body+=`<div class="warning">此批已经售出 ${sold} 件，为保护历史成本与用料记录，配方、制作数量、计价方式已锁定。如需补货或换材料，请新建一个同名批次。</div>`;
  }else body+=`${num('buyPrice','每件进价（元）',p?.buyPrice??0)}${sourceField('source',p?.source||'')}${sel('sameOnline','线上同款风险',p?.sameOnline?'1':'0',[['0','暂无发现 / 不确定'],['1','网上容易搜到同款']])}${field('notes','备注',p?.notes||'',{type:'textarea',wide:true})}</div>`;
  if(type==='out')body+=`${imageField('main','外购成品照片')}`;
@@ -817,6 +842,7 @@ function handCostOptions(root){
 function previewCost(){
  const root=$('#editor');if(!root||v(root,'type')!=='hand')return;
  ui.handInventoryError=null;
+ refreshHandCardWarnings();
  const detail=$('#cost-preview'),float=$('#hand-cost-float'),p=byId(state.products,v(root,'id'));
  let components=[],incomplete=false,warning='';
  try{components=getBom(root)}catch(e){
@@ -1005,7 +1031,13 @@ async function saveProduct(){required(!window.StrandSplit?.isBusy?.()&&!window.I
  Object.assign(base,{craftType,craftSize});
  }
  if(old&&sold>0){required(qty===n(old.producedQty),'已售手作批次不能修改生产数量');Object.assign(base,{components:old.components,materialNarrative:old.materialNarrative||'',laborMode:old.laborMode,laborFixed:old.laborFixed,hours:old.hours,toolIds:old.toolIds||[],producedQty:old.producedQty,stock:old.stock,cost:old.cost});await commit(()=>{state.products[state.products.findIndex(x=>x.id===id)]=base},'已售批次展示信息已更新');return}
- const components=getBom(root),laborMode=v(root,'laborMode'),laborFixed=nv(root,'laborFixed'),hours=nv(root,'hours');required(components.length>0,'请至少选择一项库存物料或填写手动计价物料');required(laborFixed>=0&&hours>=0,'手工费和工时不能为负');required(['fixed','hour'].includes(laborMode),'手工计费方式不正确');const diffs=inventoryCheck(components,qty,old);const costs=handCostOptions(root);const cost=calcProduct(components,qty,laborMode,laborFixed,hours,old,toolChoices(root),costs.kind,costs.amount,costs.extra);Object.assign(base,{components,materialNarrative:v(root,'materialNarrative'),laborMode,laborFixed,hours,toolIds:toolChoices(root),overheadKind:costs.kind,overheadAmount:costs.amount,extraPurchaseCost:costs.extra,producedQty:qty,stock:qty,cost});await commit(()=>{adjustTools(old,cost);adjustMaterial(diffs);if(old)state.products[state.products.findIndex(x=>x.id===id)]=base;else state.products.push(base)},'手作成品已入库，物料库存已同步扣减')
+ const components=getBom(root),laborMode=v(root,'laborMode'),laborFixed=nv(root,'laborFixed'),hours=nv(root,'hours');required(components.length>0,'请至少选择一项库存物料或填写手动计价物料');required(laborFixed>=0&&hours>=0,'手工费和工时不能为负');required(['fixed','hour'].includes(laborMode),'手工计费方式不正确');const diffs=inventoryCheck(components,qty,old);
+ const cardWarnings=handCardWarnings();
+ if(cardWarnings.length&&!root.querySelector('[name="handCardSkipOnce"]')?.checked){
+  const message='以下卡数差异较小：\\n'+cardWarnings.map(item=>'第'+item.index+'行「'+item.name+'」：描述卡'+item.intended+'，选中卡'+item.actual).join('\\n')+'\\n\\n确认仍使用当前库存批次并保存吗？\\n如不想本次再次提醒，可勾选“本次录入不再提醒”。';
+  if(!window.confirm(message))return;
+ }
+ const costs=handCostOptions(root);const cost=calcProduct(components,qty,laborMode,laborFixed,hours,old,toolChoices(root),costs.kind,costs.amount,costs.extra);Object.assign(base,{components,materialNarrative:v(root,'materialNarrative'),laborMode,laborFixed,hours,toolIds:toolChoices(root),overheadKind:costs.kind,overheadAmount:costs.amount,extraPurchaseCost:costs.extra,producedQty:qty,stock:qty,cost});await commit(()=>{adjustTools(old,cost);adjustMaterial(diffs);if(old)state.products[state.products.findIndex(x=>x.id===id)]=base;else state.products.push(base)},'手作成品已入库，物料库存已同步扣减')
 }
 async function saveMarket(){const root=$('#editor'),id=v(root,'id'),category=v(root,'category'),gramPrice=nv(root,'gramPrice');required(category,'请填写行情品类');required(inputVal(root,'gramPrice')!==''&&gramPrice>0,'参考克价必须大于0');const dupe=state.markets.find(m=>m.id!==id&&m.category.trim().toLowerCase()===category.toLowerCase());required(!dupe,'该品类已有行情，可直接编辑对应记录');const gradePrices={精品:nv(root,'gradeExcellent'),优选:gramPrice,普通:nv(root,'gradeCommon'),瑕疵:nv(root,'gradeFlawed')};const data={id:id||uid(),category,gramPrice,gradePrices,platformPrice:nv(root,'platformPrice'),updatedAt:v(root,'updatedAt')||today()};await commit(()=>{if(id)state.markets[state.markets.findIndex(x=>x.id===id)]=data;else state.markets.push(data)},'行情已更新')}
 async function saveSale(){const root=$('#editor'),id=v(root,'id'),old=byId(state.sales,id),pid=v(root,'productId'),qty=nv(root,'qty'),price=nv(root,'price'),p=byId(state.products,pid);required(p,'请选择成品');required(Number.isInteger(qty)&&qty>=1,'售出件数必须是正整数');required(inputVal(root,'price')!==''&&price>=0,'请输入正确成交价');const available=n(p.stock)+(old?.productId===pid?n(old.qty):0);required(qty<=available,`库存不足：现在最多可卖 ${fmt(available)} 件`);const keepSnapshot=!!old&&old.productId===pid;const sale={id:id||uid(),productId:pid,type:p.type,name:p.name,qty,price,date:v(root,'date')||today(),notes:v(root,'notes'),cost:keepSnapshot?n(old.cost):n(p.cost?.unit??p.buyPrice),costUnknown:keepSnapshot?!!old.costUnknown:!!p.cost?.unknownMaterialCost,labor:keepSnapshot?n(old.labor):n(p.cost?.labor),createdAt:old?.createdAt||new Date().toISOString()};await commit(()=>{if(old){const former=byId(state.products,old.productId);if(former)former.stock=round(n(former.stock)+n(old.qty));}p.stock=round(n(p.stock)-qty);if(old)state.sales[state.sales.findIndex(x=>x.id===id)]=sale;else state.sales.push(sale)},'已记售出并扣除成品库存')}
